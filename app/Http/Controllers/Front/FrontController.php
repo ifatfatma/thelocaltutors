@@ -950,12 +950,18 @@ class FrontController extends Controller
             $filterMode = $request->filter_mode ?? 'all';
             $keyword = trim($request->keyword ?? $request->q ?? $request->search_query ?? '');
             $category = $request->lookingfor ?? $request->category ?? 'teacher';
-            $radius = !empty($request->search_radius) ? (float)$request->search_radius : 0;
+            $radius = (float) ($request->radius_km ?? $request->search_radius ?? 0);
+            if ($radius < 0) {
+                $radius = 0;
+            }
+            $hasExplicitCoords = $request->filled('user_lat') && $request->filled('user_lng')
+                && is_numeric($request->user_lat) && is_numeric($request->user_lng);
             $userLat = $request->user_lat ?? $request->latitude ?? Session::get('latitude') ?? Cookie::get('user_lat');
             $userLng = $request->user_lng ?? $request->longitude ?? Session::get('longitude') ?? Cookie::get('user_lng');
+            $hasRealUserCoords = !empty($userLat) && !empty($userLng) && is_numeric($userLat) && is_numeric($userLng);
 
             // Fallback default coordinates: Garden Reach, Kolkata (22.531200, 88.301500)
-            if (empty($userLat) || empty($userLng)) {
+            if (!$hasRealUserCoords) {
                 $userLat = 22.531200;
                 $userLng = 88.301500;
             } else {
@@ -963,7 +969,9 @@ class FrontController extends Controller
                 Session::put('longitude', (string)$userLng);
             }
 
-            $area = trim($request->area ?? $request->quick_area ?? '');
+            $area = trim((string) ($request->area ?? $request->quick_area ?? ''));
+            $pincode = trim((string) ($request->pincode ?? ''));
+            $locationLabel = trim((string) ($request->location_label ?? ''));
 
             // Handle Institutional Categories: Coaching Institutes, Schools, Colleges, Universities
             $institutionType = \App\Models\Institution::resolveTypeFromSearch($category);
@@ -1068,94 +1076,146 @@ class FrontController extends Controller
                 ]);
             }
 
-            $lists = User::select(
-                'users.*',
-                'teachers.id as tid',
-                'teachers.qualification',
-                'teachers.gender',
-                'teachers.description',
-                'teachers.state',
-                'teachers.district',
-                'teachers.city',
-                'teachers.board',
-                'teachers.subjects',
-                'teachers.experience',
-                'teachers.teaching_mode',
-                'teachers.timings',
-                'teachers.address',
-                'teachers.latitude',
-                'teachers.longitude')
-                ->leftJoin('teachers','users.id','=','teachers.user_id')
-                ->where('users.type', 'teacher')
-                ->whereIn('users.is_active', ['1', 1]);
+            $baseTeacherQuery = function () use ($request, $area, $pincode, $keyword) {
+                $query = User::select(
+                    'users.*',
+                    'teachers.id as tid',
+                    'teachers.qualification',
+                    'teachers.gender',
+                    'teachers.description',
+                    'teachers.state',
+                    'teachers.district',
+                    'teachers.city',
+                    'teachers.pincode',
+                    'teachers.street',
+                    'teachers.block',
+                    'teachers.post_office',
+                    'teachers.police_station',
+                    'teachers.board',
+                    'teachers.subjects',
+                    'teachers.experience',
+                    'teachers.teaching_mode',
+                    'teachers.timings',
+                    'teachers.address',
+                    'teachers.latitude',
+                    'teachers.longitude'
+                )
+                    ->leftJoin('teachers', 'users.id', '=', 'teachers.user_id')
+                    ->where('users.type', 'teacher')
+                    ->whereIn('users.is_active', ['1', 1])
+                    ->whereNull('users.deleted_at')
+                    ->whereNull('teachers.deleted_at');
 
-            // Area / Quick Area filter
-            if (!empty($area)) {
-                $lists = $lists->where('teachers.address', 'LIKE', "%{$area}%");
-            }
+                // PIN code filter
+                if ($pincode !== '') {
+                    $query->where(function ($q) use ($pincode) {
+                        $q->where('teachers.pincode', $pincode)
+                          ->orWhere('teachers.pincode', 'LIKE', "{$pincode}%")
+                          ->orWhere('teachers.address', 'LIKE', "%{$pincode}%");
+                    });
+                }
 
-            // Keyword / Subject / Topic search
-            if (!empty($keyword)) {
-                $matchingSubjectIds = CustomData::where('key_name', 'subject')
-                    ->where('name', 'LIKE', "%{$keyword}%")
-                    ->pluck('id')->toArray();
-                $matchingBoardIds = CustomData::where('key_name', 'board')
-                    ->where('name', 'LIKE', "%{$keyword}%")
-                    ->pluck('id')->toArray();
+                // Area / Locality filter
+                if ($area !== '') {
+                    $query->where(function ($q) use ($area) {
+                        $q->where('teachers.address', 'LIKE', "%{$area}%")
+                          ->orWhere('teachers.street', 'LIKE', "%{$area}%")
+                          ->orWhere('teachers.block', 'LIKE', "%{$area}%")
+                          ->orWhere('teachers.post_office', 'LIKE', "%{$area}%")
+                          ->orWhere('teachers.police_station', 'LIKE', "%{$area}%")
+                          ->orWhere('teachers.city', 'LIKE', "%{$area}%")
+                          ->orWhere('teachers.pincode', 'LIKE', "%{$area}%");
+                    });
+                }
 
-                $lists = $lists->where(function($query) use ($keyword, $matchingSubjectIds, $matchingBoardIds) {
-                    $query->where('users.name', 'LIKE', "%{$keyword}%")
+                // Keyword / Subject / Topic / Location search
+                if ($keyword !== '') {
+                    $matchingSubjectIds = CustomData::where('key_name', 'subject')
+                        ->whereIn('is_active', ['1', 1])
+                        ->where('name', 'LIKE', "%{$keyword}%")
+                        ->pluck('id')->toArray();
+                    $matchingBoardIds = CustomData::where('key_name', 'board')
+                        ->whereIn('is_active', ['1', 1])
+                        ->where('name', 'LIKE', "%{$keyword}%")
+                        ->pluck('id')->toArray();
+
+                    $query->where(function ($q) use ($keyword, $matchingSubjectIds, $matchingBoardIds) {
+                        $q->where('users.name', 'LIKE', "%{$keyword}%")
                           ->orWhere('teachers.description', 'LIKE', "%{$keyword}%")
-                          ->orWhere('teachers.address', 'LIKE', "%{$keyword}%");
-                    foreach ($matchingSubjectIds as $subId) {
-                        $query->orWhereRaw('FIND_IN_SET(?, teachers.subjects)', [$subId]);
-                    }
-                    foreach ($matchingBoardIds as $boardId) {
-                        $query->orWhereRaw('FIND_IN_SET(?, teachers.board)', [$boardId]);
-                    }
-                });
-            }
+                          ->orWhere('teachers.address', 'LIKE', "%{$keyword}%")
+                          ->orWhere('teachers.pincode', 'LIKE', "%{$keyword}%")
+                          ->orWhere('teachers.city', 'LIKE', "%{$keyword}%")
+                          ->orWhere('teachers.district', 'LIKE', "%{$keyword}%")
+                          ->orWhere('teachers.state', 'LIKE', "%{$keyword}%")
+                          ->orWhere('teachers.post_office', 'LIKE', "%{$keyword}%")
+                          ->orWhere('teachers.block', 'LIKE', "%{$keyword}%")
+                          ->orWhere('teachers.street', 'LIKE', "%{$keyword}%");
+                        foreach ($matchingSubjectIds as $subId) {
+                            $q->orWhereRaw('FIND_IN_SET(?, teachers.subjects)', [$subId]);
+                        }
+                        foreach ($matchingBoardIds as $boardId) {
+                            $q->orWhereRaw('FIND_IN_SET(?, teachers.board)', [$boardId]);
+                        }
+                    });
+                }
 
-            if(!empty($request->search_state) && $request->search_state !== '0'){
-                $lists = $lists->where(function($q) use ($request) {
-                    $q->where('teachers.state', $request->search_state)
-                      ->orWhere('teachers.state', 'LIKE', "%{$request->search_state}%");
-                });
-            }
-            if(!empty($request->search_district) && $request->search_district !== '0'){
-                $lists = $lists->where('teachers.district', $request->search_district);
-            }
-            if(!empty($request->search_city) && $request->search_city !== '0'){
-                $lists = $lists->where(function($q) use ($request) {
-                    $q->where('teachers.city', $request->search_city)
-                      ->orWhere('teachers.city', 'LIKE', "%{$request->search_city}%")
-                      ->orWhere('teachers.address', 'LIKE', "%{$request->search_city}%");
-                });
-            }
-            if(!empty($request->search_board) && $request->search_board !== '0'){
-                $board = $request->search_board;
-                $lists = $lists->whereRaw('FIND_IN_SET(?, teachers.board)', [$board]);
-            }
-            if(!empty($request->search_subject) && $request->search_subject !== '0'){
-                $subject = $request->search_subject;
-                if (is_numeric($subject)) {
-                    $lists = $lists->whereRaw('FIND_IN_SET(?, teachers.subjects)', [$subject]);
-                } else {
-                    $subId = CustomData::where('key_name', 'subject')->where('name', 'LIKE', "%{$subject}%")->value('id');
-                    if ($subId) {
-                        $lists = $lists->whereRaw('FIND_IN_SET(?, teachers.subjects)', [$subId]);
+                if (!empty($request->search_state) && $request->search_state !== '0') {
+                    $stateVal = trim((string) $request->search_state);
+                    $stateId = CustomData::where('key_name', 'state')->where('name', $stateVal)->value('id');
+                    $query->where(function ($q) use ($stateVal, $stateId) {
+                        $q->where('teachers.state', $stateVal)
+                          ->orWhere('teachers.state', 'LIKE', "%{$stateVal}%");
+                        if ($stateId) {
+                            $q->orWhere('teachers.state', (string) $stateId);
+                        }
+                    });
+                }
+                if (!empty($request->search_district) && $request->search_district !== '0') {
+                    $distVal = trim((string) $request->search_district);
+                    $query->where(function ($q) use ($distVal) {
+                        $q->where('teachers.district', $distVal)
+                          ->orWhere('teachers.district', 'LIKE', "%{$distVal}%");
+                    });
+                }
+                if (!empty($request->search_city) && $request->search_city !== '0') {
+                    $cityVal = trim((string) $request->search_city);
+                    $cityId = CustomData::where('key_name', 'state')->where('name', $cityVal)->value('id');
+                    $query->where(function ($q) use ($cityVal, $cityId) {
+                        $q->where('teachers.city', $cityVal)
+                          ->orWhere('teachers.city', 'LIKE', "%{$cityVal}%")
+                          ->orWhere('teachers.address', 'LIKE', "%{$cityVal}%");
+                        if ($cityId) {
+                            $q->orWhere('teachers.city', (string) $cityId);
+                        }
+                    });
+                }
+                if (!empty($request->search_board) && $request->search_board !== '0') {
+                    $board = $request->search_board;
+                    $query->whereRaw('FIND_IN_SET(?, teachers.board)', [$board]);
+                }
+                if (!empty($request->search_subject) && $request->search_subject !== '0') {
+                    $subject = $request->search_subject;
+                    if (is_numeric($subject)) {
+                        $query->whereRaw('FIND_IN_SET(?, teachers.subjects)', [$subject]);
                     } else {
-                        $lists = $lists->where(function($q) use ($subject) {
-                            $q->where('teachers.description', 'LIKE', "%{$subject}%")
-                              ->orWhere('users.name', 'LIKE', "%{$subject}%");
-                        });
+                        $subId = CustomData::where('key_name', 'subject')->where('name', 'LIKE', "%{$subject}%")->value('id');
+                        if ($subId) {
+                            $query->whereRaw('FIND_IN_SET(?, teachers.subjects)', [$subId]);
+                        } else {
+                            $query->where(function ($q) use ($subject) {
+                                $q->where('teachers.description', 'LIKE', "%{$subject}%")
+                                  ->orWhere('users.name', 'LIKE', "%{$subject}%");
+                            });
+                        }
                     }
                 }
-            }
-            if(!empty($request->search_gender)){
-                $lists = $lists->where('teachers.gender',$request->search_gender);
-            }
-            
+                if (!empty($request->search_gender)) {
+                    $query->where('teachers.gender', $request->search_gender);
+                }
+
+                return $query;
+            };
+
             $haversine = "( 6371 * acos(
                 least(1.0, greatest(-1.0,
                     cos( radians(?) ) *
@@ -1165,33 +1225,49 @@ class FrontController extends Controller
                     sin( radians( CAST(teachers.latitude AS DECIMAL(10,6)) ) )
                 ))
             ) )";
-            $lists = $lists->selectRaw("$haversine AS distance", [(float)$userLat, (float)$userLng, (float)$userLat]);
 
-            // Near Me vs. All ordering and filtering logic:
-            // "near_me": strictly tutors within 50 km (or requested radius)
-            // "all" (Default): all tutors, with Near Me tutors (<= 50km) ordered first, followed by remaining tutors
-            if ($filterMode === 'near_me') {
+            $hasLocationFilter = $pincode !== ''
+                || $area !== ''
+                || (!empty($request->search_city) && $request->search_city !== '0')
+                || (!empty($request->search_state) && $request->search_state !== '0');
+
+            $applyDistanceSelect = function ($query) use ($haversine, $userLat, $userLng) {
+                return $query->selectRaw(
+                    "CASE WHEN teachers.latitude IS NOT NULL AND teachers.latitude != '' AND teachers.longitude IS NOT NULL AND teachers.longitude != '' THEN {$haversine} ELSE NULL END AS distance",
+                    [(float) $userLat, (float) $userLng, (float) $userLat]
+                );
+            };
+
+            $radiusFallback = false;
+            $lists = $applyDistanceSelect($baseTeacherQuery());
+
+            // Radius & Near Me filtering using SQL Haversine (with smooth address fallback if coordinates are unavailable)
+            if ($filterMode === 'near_me' || $radius > 0) {
                 $maxDist = $radius > 0 ? $radius : 50;
-                $lists = $lists->whereNotNull('teachers.latitude')
-                               ->where('teachers.latitude', '!=', '')
-                               ->whereNotNull('teachers.longitude')
-                               ->where('teachers.longitude', '!=', '')
-                               ->having("distance", "<=", $maxDist)
-                               ->orderBy('distance', 'asc');
-            } else {
-                if ($radius > 0) {
-                    $lists = $lists->whereNotNull('teachers.latitude')
-                                   ->where('teachers.latitude', '!=', '')
-                                   ->whereNotNull('teachers.longitude')
-                                   ->where('teachers.longitude', '!=', '')
-                                   ->having("distance", "<=", $radius)
-                                   ->orderBy('distance', 'asc');
+                $radiusQuery = $applyDistanceSelect($baseTeacherQuery())
+                    ->whereNotNull('teachers.latitude')
+                    ->where('teachers.latitude', '!=', '')
+                    ->whereNotNull('teachers.longitude')
+                    ->where('teachers.longitude', '!=', '')
+                    ->having('distance', '<=', $maxDist)
+                    ->orderBy('distance', 'asc');
+
+                $radiusCount = (clone $radiusQuery)->get()->count();
+
+                if ($radiusCount === 0 && $hasLocationFilter) {
+                    // Fallback smoothly to address-matched tutors when coordinates are unavailable for the location
+                    $radiusFallback = true;
+                    $lists = $applyDistanceSelect($baseTeacherQuery())
+                        ->orderByRaw('distance IS NULL ASC, distance ASC')
+                        ->orderBy('teachers.id', 'desc');
                 } else {
-                    // Default load behavior ("All"): Show tutors from "All", ordered so Near Me tutors appear first
-                    $lists = $lists->orderByRaw('CASE WHEN teachers.latitude IS NOT NULL AND teachers.latitude != "" AND distance IS NOT NULL AND distance <= 50 THEN 0 ELSE 1 END')
-                                   ->orderBy('distance', 'asc')
-                                   ->orderBy('teachers.id', 'desc');
+                    $lists = $radiusQuery;
                 }
+            } else {
+                // Default load behavior ("All"): Show all matching tutors, with nearest educators prioritized first
+                $lists = $lists->orderByRaw('CASE WHEN distance IS NOT NULL AND distance <= 50 THEN 0 ELSE 1 END')
+                               ->orderByRaw('distance IS NULL ASC, distance ASC')
+                               ->orderBy('teachers.id', 'desc');
             }
 
             $lists = $lists->paginate(20)->withQueryString();
@@ -1241,6 +1317,35 @@ class FrontController extends Controller
             $states = CustomData::where('key_name','state')->where('parent_id',0)->orderBy('name','asc')->get();
             $subjects = CustomData::where('key_name','subject')->where('parent_id',0)->orderBy('name','asc')->get();
             $boards = CustomData::where('key_name','board')->where('parent_id',0)->orderBy('name','asc')->get();
+            $resolvedLocationLabel = $locationLabel;
+            if ($resolvedLocationLabel === '') {
+                if ($pincode !== '' && $area !== '') {
+                    $resolvedLocationLabel = "{$pincode} ({$area})";
+                } elseif ($pincode !== '') {
+                    $resolvedLocationLabel = $pincode;
+                } elseif ($area !== '') {
+                    $resolvedLocationLabel = $area;
+                } elseif (!empty($request->search_city) && $request->search_city !== '0') {
+                    $resolvedLocationLabel = (string) $request->search_city;
+                } elseif (!empty($request->search_state) && $request->search_state !== '0') {
+                    $resolvedLocationLabel = (string) $request->search_state;
+                }
+            }
+
+            $totalMatches = $lists->total();
+            $tutorWord = $totalMatches === 1 ? 'Tutor' : 'Tutors';
+            if ($radius > 0 && !$radiusFallback) {
+                $resultsSummary = $resolvedLocationLabel !== ''
+                    ? "{$totalMatches} {$tutorWord} found within {$radius} km of {$resolvedLocationLabel}"
+                    : "{$totalMatches} {$tutorWord} found within {$radius} km";
+            } elseif ($resolvedLocationLabel !== '') {
+                $resultsSummary = "{$totalMatches} {$tutorWord} available in {$resolvedLocationLabel}";
+            } elseif ($filterMode === 'near_me') {
+                $resultsSummary = "{$totalMatches} {$tutorWord} found near your location";
+            } else {
+                $resultsSummary = "{$totalMatches} {$tutorWord} available";
+            }
+
             $searchdetails = [
                 'lookingfor' => $request->lookingfor ?? 'teacher',
                 'search_state' => $request->search_state ?? '0',
@@ -1250,8 +1355,13 @@ class FrontController extends Controller
                 'search_subject' => $request->search_subject ?? '0',
                 'search_gender' => $request->search_gender ?? '',
                 'search_radius' => $radius,
+                'radius_km' => $radius,
                 'keyword' => $keyword,
                 'area' => $area,
+                'pincode' => $pincode,
+                'location_label' => $resolvedLocationLabel,
+                'radius_fallback' => $radiusFallback,
+                'results_summary' => $resultsSummary,
                 'filter_mode' => $filterMode,
                 'user_lat' => $userLat,
                 'user_lng' => $userLng,
@@ -1665,5 +1775,867 @@ class FrontController extends Controller
             ]);
         }
 
-        
+        /**
+         * Live dynamic autocomplete suggestions for the Hero Search Bar.
+         * Queries active, non-deleted records across course_categories, courses,
+         * institutions (coaching_institute, school, college, university),
+         * custom_data subjects, and verified teachers/tutors.
+         */
+        public function searchSuggestions(Request $request)
+        {
+            $category = strtolower(trim((string) $request->query('category', 'teacher')));
+            $q = trim((string) $request->query('q', ''));
+            $maxTotal = 10;
+
+            $validCategories = ['teacher', 'course', 'coaching-center', 'schools', 'college', 'university'];
+            if (!in_array($category, $validCategories, true)) {
+                $category = 'teacher';
+            }
+
+            $headingMap = [
+                'teacher'         => $q === '' ? 'Popular Categories, Subjects & Tutors' : 'Matching Categories, Subjects & Tutors',
+                'course'          => $q === '' ? 'Popular Course Categories & Courses' : 'Matching Course Categories & Courses',
+                'coaching-center' => $q === '' ? 'Featured Coaching Institutes' : 'Matching Coaching Institutes',
+                'schools'         => $q === '' ? 'Featured Schools' : 'Matching Schools',
+                'college'         => $q === '' ? 'Featured Colleges' : 'Matching Colleges',
+                'university'      => $q === '' ? 'Featured Universities' : 'Matching Universities',
+            ];
+
+            $primaryItems = [];
+            $seenKeys = [];
+
+            $pushItems = function (array &$target, array $candidates, int $limit) use (&$seenKeys) {
+                foreach ($candidates as $item) {
+                    if (count($target) >= $limit) {
+                        break;
+                    }
+                    if (!isset($seenKeys[$item['key']])) {
+                        $seenKeys[$item['key']] = true;
+                        $target[] = $item;
+                    }
+                }
+            };
+
+            $institutionType = \App\Models\Institution::resolveTypeFromSearch($category);
+            $isPinLike = $q !== '' && preg_match('/^\d{3,6}$/', $q) === 1;
+            $locationItems = [];
+
+            if ($category === 'teacher') {
+                $locationItems = $this->querySuggestionLocations($q, $isPinLike ? 6 : 4);
+                if ($q === '') {
+                    $pushItems($primaryItems, $this->querySuggestionCategories('', 4), 4);
+                    $pushItems($primaryItems, $this->querySuggestionSubjects('', 2), 6);
+                    $pushItems($primaryItems, $this->querySuggestionTutors('', 2), 8);
+                } else {
+                    $pushItems($primaryItems, $this->querySuggestionCategories($q, 4), 4);
+                    $pushItems($primaryItems, $this->querySuggestionSubjects($q, 2), 6);
+                    $pushItems($primaryItems, $this->querySuggestionTutors($q, 3), 9);
+                    $pushItems($primaryItems, $this->querySuggestionCourses($q, 2), $maxTotal);
+                }
+            } elseif ($category === 'course') {
+                if ($q === '') {
+                    $pushItems($primaryItems, $this->querySuggestionCategories('', 6), 6);
+                    $pushItems($primaryItems, $this->querySuggestionCourses('', 4), $maxTotal);
+                } else {
+                    $pushItems($primaryItems, $this->querySuggestionCategories($q, 5), 5);
+                    $pushItems($primaryItems, $this->querySuggestionCourses($q, 5), $maxTotal);
+                }
+            } elseif ($institutionType !== null) {
+                $pushItems($primaryItems, $this->querySuggestionInstitutions($institutionType, $q, 8), 8);
+            }
+
+            $groups = [];
+            // If user typed a PIN code under Tutors, show matching PIN/location counts first!
+            if ($category === 'teacher' && $isPinLike && !empty($locationItems)) {
+                $groups[] = [
+                    'label'       => 'Locations & PIN Codes with Available Tutors',
+                    'is_fallback' => false,
+                    'items'       => $locationItems,
+                ];
+            }
+
+            if (!empty($primaryItems)) {
+                $groups[] = [
+                    'label'       => $headingMap[$category],
+                    'is_fallback' => false,
+                    'items'       => $primaryItems,
+                ];
+            }
+
+            // Show matching tutor locations & live teacher counts as a dedicated group for Tutors
+            if ($category === 'teacher' && !$isPinLike && !empty($locationItems)) {
+                $groups[] = [
+                    'label'       => $q === ''
+                        ? 'Popular Tutor Locations'
+                        : 'Locations & PIN Codes with Available Tutors',
+                    'is_fallback' => false,
+                    'items'       => array_slice($locationItems, 0, $q === '' ? 3 : 4),
+                ];
+            }
+
+            // Cross-category fallback when user types a specific keyword and primary matches are few or empty
+            $currentCount = array_reduce($groups, fn ($carry, $g) => $carry + count($g['items']), 0);
+            if ($q !== '' && $currentCount < 4) {
+                $remaining = max(0, $maxTotal - $currentCount);
+                $fallbackItems = [];
+
+                if ($remaining > 0) {
+                    // Always check tutor PIN codes / locations if not already included
+                    if ($category !== 'teacher') {
+                        $pushItems($fallbackItems, $this->querySuggestionLocations($q, $isPinLike ? 5 : 3), $remaining);
+                    }
+
+                    if ($institutionType !== null) {
+                        // Selected an institution type: check other institution types first, then categories, courses, tutors
+                        $pushItems($fallbackItems, $this->querySuggestionInstitutions(null, $q, 4, $institutionType), $remaining);
+                        $pushItems($fallbackItems, $this->querySuggestionCategories($q, 3), $remaining);
+                        $pushItems($fallbackItems, $this->querySuggestionCourses($q, 3), $remaining);
+                        $pushItems($fallbackItems, $this->querySuggestionTutors($q, 2), $remaining);
+                    } elseif ($category === 'course') {
+                        // Selected Courses: check institutions, subjects, tutors
+                        $pushItems($fallbackItems, $this->querySuggestionInstitutions(null, $q, 4), $remaining);
+                        $pushItems($fallbackItems, $this->querySuggestionSubjects($q, 2), $remaining);
+                        $pushItems($fallbackItems, $this->querySuggestionTutors($q, 2), $remaining);
+                    } else {
+                        // Selected Tutors: check institutions & courses
+                        $pushItems($fallbackItems, $this->querySuggestionInstitutions(null, $q, 4), $remaining);
+                        $pushItems($fallbackItems, $this->querySuggestionCourses($q, 3), $remaining);
+                    }
+                }
+
+                if (!empty($fallbackItems)) {
+                    $groups[] = [
+                        'label'       => empty($groups)
+                            ? 'Matching Results in Other Categories'
+                            : 'Also Found in Other Categories',
+                        'is_fallback' => true,
+                        'items'       => $fallbackItems,
+                    ];
+                }
+            }
+
+            $total = array_reduce($groups, fn ($carry, $g) => $carry + count($g['items']), 0);
+
+            return response()->json([
+                'heading'  => $headingMap[$category],
+                'category' => $category,
+                'query'    => $q,
+                'groups'   => $groups,
+                'total'    => $total,
+            ]);
+        }
+
+        private function querySuggestionCategories(string $q, int $limit): array
+        {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('course_categories')) {
+                return [];
+            }
+
+            $query = CourseCategory::whereIn('is_active', ['1', 1]);
+            if ($q !== '') {
+                $query->where(function ($sub) use ($q) {
+                    $sub->where('title', 'LIKE', "%{$q}%")
+                        ->orWhere('description', 'LIKE', "%{$q}%")
+                        ->orWhere('slug', 'LIKE', "%{$q}%");
+                });
+            }
+
+            $rows = $query->orderBy('title', 'asc')->limit($limit)->get(['id', 'title', 'slug', 'description']);
+
+            return $rows->map(function ($cat) {
+                $desc = trim(strip_tags((string) ($cat->description ?? '')));
+                $subtitle = $desc !== ''
+                    ? \Illuminate\Support\Str::limit($desc, 72)
+                    : 'Course Category • All Boards';
+
+                return [
+                    'key'             => 'category-' . $cat->id,
+                    'type'            => 'category',
+                    'badge'           => 'Category',
+                    'badge_class'     => 'bg-primary-subtle text-primary',
+                    'icon'            => 'bi-grid-fill',
+                    'title'           => $cat->title,
+                    'subtitle'        => $subtitle,
+                    'url'             => '/course/' . $cat->id . '/' . ($cat->slug ?: \Illuminate\Support\Str::slug($cat->title)),
+                    'search_keyword'  => $cat->title,
+                    'search_category' => 'course',
+                    'subject_id'      => null,
+                ];
+            })->all();
+        }
+
+        private function querySuggestionCourses(string $q, int $limit): array
+        {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('courses')) {
+                return [];
+            }
+
+            $query = Course::with(['category:id,title,slug'])
+                ->whereIn('is_active', ['1', 1]);
+
+            if ($q !== '') {
+                $query->where(function ($sub) use ($q) {
+                    $sub->where('name', 'LIKE', "%{$q}%")
+                        ->orWhere('description', 'LIKE', "%{$q}%")
+                        ->orWhere('teaching_mode', 'LIKE', "%{$q}%")
+                        ->orWhere('target_level', 'LIKE', "%{$q}%")
+                        ->orWhereHas('category', function ($cq) use ($q) {
+                            $cq->where('title', 'LIKE', "%{$q}%");
+                        });
+                });
+            }
+
+            $rows = $query->orderByDesc('id')->limit($limit)->get([
+                'id', 'name', 'category_id', 'teaching_mode', 'price', 'price_type', 'duration', 'target_level',
+            ]);
+
+            return $rows->map(function ($course) {
+                $parts = [];
+                if ($course->category && $course->category->title) {
+                    $parts[] = $course->category->title;
+                }
+                if (!empty($course->teaching_mode)) {
+                    $parts[] = $course->teaching_mode;
+                }
+                if (!empty($course->price) && (float) $course->price > 0) {
+                    $priceStr = '₹' . number_format((float) $course->price, 0);
+                    if (!empty($course->price_type)) {
+                        $priceStr .= '/' . $course->price_type;
+                    }
+                    $parts[] = $priceStr;
+                }
+                if (empty($parts) && !empty($course->target_level)) {
+                    $parts[] = $course->target_level;
+                }
+
+                return [
+                    'key'             => 'course-' . $course->id,
+                    'type'            => 'course',
+                    'badge'           => 'Course',
+                    'badge_class'     => 'bg-danger-subtle text-danger',
+                    'icon'            => 'bi-journal-bookmark-fill',
+                    'title'           => $course->name,
+                    'subtitle'        => !empty($parts) ? implode(' • ', $parts) : 'Active Course',
+                    'url'             => '/course_details/' . $course->id . '/' . $course->slug,
+                    'search_keyword'  => $course->name,
+                    'search_category' => 'course',
+                    'subject_id'      => null,
+                ];
+            })->all();
+        }
+
+        private function querySuggestionSubjects(string $q, int $limit): array
+        {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('custom_data')) {
+                return [];
+            }
+
+            $query = CustomData::where('key_name', 'subject')
+                ->whereIn('is_active', ['1', 1]);
+
+            if ($q !== '') {
+                $query->where('name', 'LIKE', "%{$q}%");
+            }
+
+            $rows = $query->orderBy('name', 'asc')->limit($limit)->get(['id', 'name']);
+
+            return $rows->map(function ($sub) {
+                return [
+                    'key'             => 'subject-' . $sub->id,
+                    'type'            => 'subject',
+                    'badge'           => 'Subject',
+                    'badge_class'     => 'bg-info-subtle text-info',
+                    'icon'            => 'bi-book',
+                    'title'           => $sub->name,
+                    'subtitle'        => 'Find home & online tutors for ' . $sub->name,
+                    'url'             => '/search?lookingfor=teacher&keyword=' . urlencode($sub->name) . '&search_subject=' . $sub->id . '&filter_mode=all',
+                    'search_keyword'  => $sub->name,
+                    'search_category' => 'teacher',
+                    'subject_id'      => (string) $sub->id,
+                ];
+            })->all();
+        }
+
+        private function querySuggestionTutors(string $q, int $limit): array
+        {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('users') || !\Illuminate\Support\Facades\Schema::hasTable('teachers')) {
+                return [];
+            }
+
+            $matchingSubjectIds = [];
+            $matchingBoardIds = [];
+            if ($q !== '' && \Illuminate\Support\Facades\Schema::hasTable('custom_data')) {
+                $matchingSubjectIds = CustomData::where('key_name', 'subject')
+                    ->whereIn('is_active', ['1', 1])
+                    ->where('name', 'LIKE', "%{$q}%")
+                    ->pluck('id')
+                    ->toArray();
+                $matchingBoardIds = CustomData::where('key_name', 'board')
+                    ->whereIn('is_active', ['1', 1])
+                    ->where('name', 'LIKE', "%{$q}%")
+                    ->pluck('id')
+                    ->toArray();
+            }
+
+            $query = User::select(
+                'users.id',
+                'users.name',
+                'teachers.city',
+                'teachers.address',
+                'teachers.subjects',
+                'teachers.experience',
+                'teachers.teaching_mode'
+            )
+                ->join('teachers', 'users.id', '=', 'teachers.user_id')
+                ->where('users.type', 'teacher')
+                ->whereIn('users.is_active', ['1', 1])
+                ->whereNull('users.deleted_at')
+                ->whereNull('teachers.deleted_at');
+
+            if ($q !== '') {
+                $query->where(function ($sub) use ($q, $matchingSubjectIds, $matchingBoardIds) {
+                    $sub->where('users.name', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.description', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.city', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.address', 'LIKE', "%{$q}%");
+                    foreach ($matchingSubjectIds as $subId) {
+                        $sub->orWhereRaw('FIND_IN_SET(?, teachers.subjects)', [$subId]);
+                    }
+                    foreach ($matchingBoardIds as $boardId) {
+                        $sub->orWhereRaw('FIND_IN_SET(?, teachers.board)', [$boardId]);
+                    }
+                });
+            }
+
+            $rows = $query->orderByDesc('users.id')->limit($limit)->get();
+
+            // Preload subject names for concise tutor subtitles
+            $allSubIds = [];
+            foreach ($rows as $r) {
+                if (!empty($r->subjects)) {
+                    foreach (explode(',', (string) $r->subjects) as $id) {
+                        if (is_numeric(trim($id))) {
+                            $allSubIds[] = (int) trim($id);
+                        }
+                    }
+                }
+            }
+            $subjectNameMap = !empty($allSubIds)
+                ? CustomData::whereIn('id', array_unique($allSubIds))->pluck('name', 'id')->toArray()
+                : [];
+
+            return $rows->map(function ($tutor) use ($subjectNameMap) {
+                $parts = [];
+                if (!empty($tutor->subjects)) {
+                    $names = [];
+                    foreach (explode(',', (string) $tutor->subjects) as $id) {
+                        $trimmed = trim($id);
+                        if ($trimmed === '') {
+                            continue;
+                        }
+                        if (is_numeric($trimmed) && isset($subjectNameMap[(int) $trimmed])) {
+                            $names[] = $subjectNameMap[(int) $trimmed];
+                        } elseif (!is_numeric($trimmed)) {
+                            $names[] = $trimmed;
+                        }
+                    }
+                    if (!empty($names)) {
+                        $parts[] = implode(', ', array_slice($names, 0, 3));
+                    }
+                }
+                if (!empty($tutor->city)) {
+                    $parts[] = $tutor->city;
+                } elseif (!empty($tutor->address)) {
+                    $parts[] = \Illuminate\Support\Str::limit($tutor->address, 36);
+                }
+                if (!empty($tutor->experience)) {
+                    $parts[] = $tutor->experience . ' yrs exp';
+                }
+
+                return [
+                    'key'             => 'tutor-' . $tutor->id,
+                    'type'            => 'tutor',
+                    'badge'           => 'Tutor',
+                    'badge_class'     => 'bg-primary-subtle text-primary',
+                    'icon'            => 'bi-person-video3',
+                    'title'           => $tutor->name,
+                    'subtitle'        => !empty($parts) ? implode(' • ', $parts) : 'Verified Tutor',
+                    'url'             => '/search?lookingfor=teacher&keyword=' . urlencode($tutor->name) . '&filter_mode=all',
+                    'search_keyword'  => $tutor->name,
+                    'search_category' => 'teacher',
+                    'subject_id'      => null,
+                ];
+            })->all();
+        }
+
+        private function querySuggestionInstitutions(?string $institutionType, string $q, int $limit, ?string $excludeType = null): array
+        {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('institutions')) {
+                return [];
+            }
+
+            $query = \App\Models\Institution::publiclyVisible();
+
+            if ($institutionType !== null) {
+                $query->where('institution_type', $institutionType);
+            } elseif ($excludeType !== null) {
+                $query->where('institution_type', '!=', $excludeType);
+            }
+
+            if ($q !== '') {
+                $query->where(function ($sub) use ($q) {
+                    $sub->where('name', 'LIKE', "%{$q}%")
+                        ->orWhere('tagline', 'LIKE', "%{$q}%")
+                        ->orWhere('area', 'LIKE', "%{$q}%")
+                        ->orWhere('city', 'LIKE', "%{$q}%")
+                        ->orWhere('district', 'LIKE', "%{$q}%")
+                        ->orWhere('state', 'LIKE', "%{$q}%")
+                        ->orWhere('address', 'LIKE', "%{$q}%")
+                        ->orWhere('overview', 'LIKE', "%{$q}%")
+                        ->orWhere('details', 'LIKE', "%{$q}%")
+                        ->orWhereHas('programs', function ($pq) use ($q) {
+                            $pq->where('title', 'LIKE', "%{$q}%")
+                               ->orWhere('level', 'LIKE', "%{$q}%");
+                        });
+                });
+            }
+
+            $rows = $query->orderByDesc('verified_badge')
+                ->orderByDesc('id')
+                ->limit($limit)
+                ->get([
+                    'id', 'institution_type', 'name', 'slug', 'tagline',
+                    'area', 'city', 'state', 'ownership_type', 'details', 'verified_badge',
+                ]);
+
+            $badgeMeta = [
+                'coaching_institute' => ['badge' => 'Coaching',   'badge_class' => 'bg-success-subtle text-success', 'icon' => 'bi-building'],
+                'school'             => ['badge' => 'School',     'badge_class' => 'bg-warning-subtle text-dark',    'icon' => 'bi-backpack4'],
+                'college'            => ['badge' => 'College',    'badge_class' => 'bg-info-subtle text-info',       'icon' => 'bi-mortarboard'],
+                'university'         => ['badge' => 'University', 'badge_class' => 'bg-purple-subtle text-purple',   'icon' => 'bi-bank'],
+            ];
+
+            return $rows->map(function ($inst) use ($badgeMeta) {
+                $meta = $badgeMeta[$inst->institution_type] ?? [
+                    'badge'       => 'Institution',
+                    'badge_class' => 'bg-secondary-subtle text-secondary',
+                    'icon'        => 'bi-building',
+                ];
+
+                $locationParts = array_filter([$inst->area, $inst->city, $inst->state]);
+                $subtitleParts = [];
+                if (!empty($locationParts)) {
+                    $subtitleParts[] = implode(', ', array_slice($locationParts, 0, 2));
+                }
+
+                $details = is_array($inst->details) ? $inst->details : [];
+                $extraInfo = $details['board']
+                    ?? $details['boards']
+                    ?? $details['affiliation']
+                    ?? $details['affiliated_university']
+                    ?? $details['university_type']
+                    ?? $details['exam_categories']
+                    ?? $inst->ownership_type
+                    ?? null;
+
+                if (is_array($extraInfo)) {
+                    $extraInfo = implode(', ', array_slice(array_filter($extraInfo), 0, 3));
+                }
+                if (!empty($extraInfo) && is_string($extraInfo)) {
+                    $subtitleParts[] = $extraInfo;
+                } elseif (empty($subtitleParts) && !empty($inst->tagline)) {
+                    $subtitleParts[] = \Illuminate\Support\Str::limit($inst->tagline, 60);
+                }
+
+                return [
+                    'key'             => 'institution-' . $inst->id,
+                    'type'            => $inst->institution_type,
+                    'badge'           => $meta['badge'],
+                    'badge_class'     => $meta['badge_class'],
+                    'icon'            => $meta['icon'],
+                    'title'           => $inst->name,
+                    'subtitle'        => !empty($subtitleParts) ? implode(' • ', $subtitleParts) : $inst->type_label,
+                    'url'             => '/institutions/' . $inst->slug,
+                    'search_keyword'  => $inst->name,
+                    'search_category' => \App\Models\Institution::TYPE_TO_SEARCH[$inst->institution_type] ?? 'coaching-center',
+                    'subject_id'      => null,
+                ];
+            })->all();
+        }
+
+        /**
+         * Query active, non-deleted tutors grouped by PIN code, Area/Locality, City, and State
+         * with live teacher counts and averaged coordinates (when available).
+         */
+        private function querySuggestionLocations(string $q, int $limit): array
+        {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('users') || !\Illuminate\Support\Facades\Schema::hasTable('teachers')) {
+                return [];
+            }
+
+            $qLower = mb_strtolower(trim($q));
+            $isDigits = $qLower !== '' && preg_match('/^\d+$/', $qLower) === 1;
+
+            // Load active, non-deleted tutor location fields using parameterized Eloquent query
+            $query = User::select(
+                'users.id',
+                'teachers.pincode',
+                'teachers.post_office',
+                'teachers.block',
+                'teachers.street',
+                'teachers.address',
+                'teachers.city',
+                'teachers.district',
+                'teachers.state',
+                'teachers.latitude',
+                'teachers.longitude'
+            )
+                ->join('teachers', 'users.id', '=', 'teachers.user_id')
+                ->where('users.type', 'teacher')
+                ->whereIn('users.is_active', ['1', 1])
+                ->whereNull('users.deleted_at')
+                ->whereNull('teachers.deleted_at');
+
+            if ($qLower !== '') {
+                $matchingLocationIds = \Illuminate\Support\Facades\Schema::hasTable('custom_data')
+                    ? CustomData::where('key_name', 'state')
+                        ->whereIn('is_active', ['1', 1])
+                        ->where('name', 'LIKE', "%{$q}%")
+                        ->pluck('id')
+                        ->map(fn ($id) => (string) $id)
+                        ->toArray()
+                    : [];
+
+                $query->where(function ($sub) use ($q, $matchingLocationIds) {
+                    $sub->where('teachers.pincode', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.post_office', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.block', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.street', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.address', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.city', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.district', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.state', 'LIKE', "%{$q}%");
+                    if (!empty($matchingLocationIds)) {
+                        $sub->orWhereIn('teachers.city', $matchingLocationIds)
+                            ->orWhereIn('teachers.district', $matchingLocationIds)
+                            ->orWhereIn('teachers.state', $matchingLocationIds);
+                    }
+                });
+            }
+
+            $rows = $query->get();
+            if ($rows->isEmpty()) {
+                return [];
+            }
+
+            // Resolve numeric state/district/city IDs from custom_data if present
+            $locationLookup = \Illuminate\Support\Facades\Schema::hasTable('custom_data')
+                ? CustomData::where('key_name', 'state')->pluck('name', 'id')->toArray()
+                : [];
+
+            $resolvePlace = function ($val) use ($locationLookup): string {
+                $str = trim((string) ($val ?? ''));
+                if ($str === '' || $str === '0') {
+                    return '';
+                }
+                if (ctype_digit($str) && isset($locationLookup[(int) $str])) {
+                    return trim((string) $locationLookup[(int) $str]);
+                }
+                return ctype_digit($str) ? '' : $str;
+            };
+
+            $pinBuckets = [];
+            $areaBuckets = [];
+            $cityBuckets = [];
+            $stateBuckets = [];
+
+            $addCoord = function (array &$bucket, $lat, $lng): void {
+                if ($lat !== null && $lng !== null && $lat !== '' && $lng !== '' && is_numeric($lat) && is_numeric($lng)) {
+                    $latF = (float) $lat;
+                    $lngF = (float) $lng;
+                    if ($latF !== 0.0 || $lngF !== 0.0) {
+                        $bucket['lat_sum'] += $latF;
+                        $bucket['lng_sum'] += $lngF;
+                        $bucket['coord_cnt']++;
+                    }
+                }
+            };
+
+            foreach ($rows as $row) {
+                $uid = (int) $row->id;
+                $pin = preg_replace('/\s+/', '', trim((string) ($row->pincode ?? '')));
+                $city = $resolvePlace($row->city);
+                $state = $resolvePlace($row->state);
+                $areaName = trim((string) ($row->post_office ?: ($row->block ?: ($row->street ?: ''))));
+                if ($areaName === '' && !empty($row->address)) {
+                    $firstPart = trim(explode(',', (string) $row->address)[0]);
+                    if ($firstPart !== '' && mb_strlen($firstPart) <= 45) {
+                        $areaName = $firstPart;
+                    }
+                }
+
+                // 1. PIN code bucket
+                if ($pin !== '') {
+                    $pinMatches = $qLower === ''
+                        || str_contains(mb_strtolower($pin), $qLower)
+                        || ($areaName !== '' && str_contains(mb_strtolower($areaName), $qLower))
+                        || ($city !== '' && str_contains(mb_strtolower($city), $qLower));
+                    if ($pinMatches) {
+                        if (!isset($pinBuckets[$pin])) {
+                            $pinBuckets[$pin] = [
+                                'pin'       => $pin,
+                                'area'      => $areaName,
+                                'city'      => $city,
+                                'state'     => $state,
+                                'users'     => [],
+                                'lat_sum'   => 0.0,
+                                'lng_sum'   => 0.0,
+                                'coord_cnt' => 0,
+                            ];
+                        }
+                        if ($pinBuckets[$pin]['area'] === '' && $areaName !== '') {
+                            $pinBuckets[$pin]['area'] = $areaName;
+                        }
+                        if ($pinBuckets[$pin]['city'] === '' && $city !== '') {
+                            $pinBuckets[$pin]['city'] = $city;
+                        }
+                        if (!isset($pinBuckets[$pin]['users'][$uid])) {
+                            $pinBuckets[$pin]['users'][$uid] = true;
+                            $addCoord($pinBuckets[$pin], $row->latitude, $row->longitude);
+                        }
+                    }
+                }
+
+                // 2. Area / Locality bucket
+                if ($areaName !== '' && !$isDigits) {
+                    $areaKey = mb_strtolower($areaName . '|' . $city);
+                    $areaMatches = $qLower === ''
+                        || str_contains(mb_strtolower($areaName), $qLower)
+                        || (!empty($row->address) && str_contains(mb_strtolower((string) $row->address), $qLower));
+                    if ($areaMatches) {
+                        if (!isset($areaBuckets[$areaKey])) {
+                            $areaBuckets[$areaKey] = [
+                                'area'      => $areaName,
+                                'city'      => $city,
+                                'state'     => $state,
+                                'users'     => [],
+                                'lat_sum'   => 0.0,
+                                'lng_sum'   => 0.0,
+                                'coord_cnt' => 0,
+                            ];
+                        }
+                        if (!isset($areaBuckets[$areaKey]['users'][$uid])) {
+                            $areaBuckets[$areaKey]['users'][$uid] = true;
+                            $addCoord($areaBuckets[$areaKey], $row->latitude, $row->longitude);
+                        }
+                    }
+                }
+
+                // 3. City bucket
+                if ($city !== '' && !$isDigits) {
+                    $cityKey = mb_strtolower($city . '|' . $state);
+                    $cityMatches = $qLower === ''
+                        || str_contains(mb_strtolower($city), $qLower)
+                        || ($state !== '' && str_contains(mb_strtolower($state), $qLower));
+                    if ($cityMatches) {
+                        if (!isset($cityBuckets[$cityKey])) {
+                            $cityBuckets[$cityKey] = [
+                                'city'      => $city,
+                                'state'     => $state,
+                                'users'     => [],
+                                'lat_sum'   => 0.0,
+                                'lng_sum'   => 0.0,
+                                'coord_cnt' => 0,
+                            ];
+                        }
+                        if (!isset($cityBuckets[$cityKey]['users'][$uid])) {
+                            $cityBuckets[$cityKey]['users'][$uid] = true;
+                            $addCoord($cityBuckets[$cityKey], $row->latitude, $row->longitude);
+                        }
+                    }
+                }
+
+                // 4. State bucket
+                if ($state !== '' && !$isDigits) {
+                    $stateKey = mb_strtolower($state);
+                    $stateMatches = $qLower === '' || str_contains($stateKey, $qLower);
+                    if ($stateMatches) {
+                        if (!isset($stateBuckets[$stateKey])) {
+                            $stateBuckets[$stateKey] = [
+                                'state'     => $state,
+                                'users'     => [],
+                                'lat_sum'   => 0.0,
+                                'lng_sum'   => 0.0,
+                                'coord_cnt' => 0,
+                            ];
+                        }
+                        if (!isset($stateBuckets[$stateKey]['users'][$uid])) {
+                            $stateBuckets[$stateKey]['users'][$uid] = true;
+                            $addCoord($stateBuckets[$stateKey], $row->latitude, $row->longitude);
+                        }
+                    }
+                }
+            }
+
+            $sortByCount = fn ($a, $b) => count($b['users']) <=> count($a['users']);
+            uasort($pinBuckets, $sortByCount);
+            uasort($areaBuckets, $sortByCount);
+            uasort($cityBuckets, $sortByCount);
+            uasort($stateBuckets, $sortByCount);
+
+            $results = [];
+            $buildCoordParams = function (array $b): array {
+                if ($b['coord_cnt'] > 0) {
+                    return [
+                        'lat' => round($b['lat_sum'] / $b['coord_cnt'], 6),
+                        'lng' => round($b['lng_sum'] / $b['coord_cnt'], 6),
+                    ];
+                }
+                return ['lat' => null, 'lng' => null];
+            };
+
+            foreach ($pinBuckets as $b) {
+                $cnt = count($b['users']);
+                $placeParts = array_values(array_unique(array_filter([$b['area'], $b['city'], $b['state']])));
+                $placeText = implode(', ', array_slice($placeParts, 0, 2));
+                $title = $placeText !== '' ? "{$b['pin']} • {$placeText}" : "PIN {$b['pin']}";
+                $locLabel = $placeText !== '' ? "{$b['pin']} ({$placeText})" : $b['pin'];
+                $coords = $buildCoordParams($b);
+                $params = [
+                    'lookingfor'     => 'teacher',
+                    'pincode'        => $b['pin'],
+                    'location_label' => $locLabel,
+                    'filter_mode'    => 'all',
+                ];
+                if ($coords['lat'] !== null && $coords['lng'] !== null) {
+                    $params['user_lat'] = $coords['lat'];
+                    $params['user_lng'] = $coords['lng'];
+                }
+
+                $results[] = [
+                    'key'             => 'loc-pin-' . $b['pin'],
+                    'type'            => 'location',
+                    'location_type'   => 'pincode',
+                    'location_value'  => $b['pin'],
+                    'location_label'  => $locLabel,
+                    'tutor_count'     => $cnt,
+                    'lat'             => $coords['lat'],
+                    'lng'             => $coords['lng'],
+                    'badge'           => $cnt . ' ' . ($cnt === 1 ? 'Tutor' : 'Tutors'),
+                    'badge_class'     => 'bg-success-subtle text-success',
+                    'icon'            => 'bi-geo-alt-fill',
+                    'title'           => $title,
+                    'subtitle'        => 'PIN Code • Verified Tutors Available',
+                    'url'             => '/search?' . http_build_query($params),
+                    'search_keyword'  => $b['pin'],
+                    'search_category' => 'teacher',
+                    'subject_id'      => null,
+                ];
+            }
+
+            foreach ($areaBuckets as $b) {
+                $cnt = count($b['users']);
+                $placeText = implode(', ', array_values(array_unique(array_filter([$b['area'], $b['city']]))));
+                $coords = $buildCoordParams($b);
+                $params = [
+                    'lookingfor'     => 'teacher',
+                    'area'           => $b['area'],
+                    'location_label' => $placeText,
+                    'filter_mode'    => 'all',
+                ];
+                if ($coords['lat'] !== null && $coords['lng'] !== null) {
+                    $params['user_lat'] = $coords['lat'];
+                    $params['user_lng'] = $coords['lng'];
+                }
+
+                $results[] = [
+                    'key'             => 'loc-area-' . md5(mb_strtolower($placeText)),
+                    'type'            => 'location',
+                    'location_type'   => 'area',
+                    'location_value'  => $b['area'],
+                    'location_label'  => $placeText,
+                    'tutor_count'     => $cnt,
+                    'lat'             => $coords['lat'],
+                    'lng'             => $coords['lng'],
+                    'badge'           => $cnt . ' ' . ($cnt === 1 ? 'Tutor' : 'Tutors'),
+                    'badge_class'     => 'bg-success-subtle text-success',
+                    'icon'            => 'bi-geo-alt-fill',
+                    'title'           => $placeText,
+                    'subtitle'        => 'Area / Locality • Verified Tutors Available',
+                    'url'             => '/search?' . http_build_query($params),
+                    'search_keyword'  => $b['area'],
+                    'search_category' => 'teacher',
+                    'subject_id'      => null,
+                ];
+            }
+
+            foreach ($cityBuckets as $b) {
+                $cnt = count($b['users']);
+                $placeText = implode(', ', array_values(array_unique(array_filter([$b['city'], $b['state']]))));
+                $coords = $buildCoordParams($b);
+                $params = [
+                    'lookingfor'     => 'teacher',
+                    'search_city'    => $b['city'],
+                    'location_label' => $placeText,
+                    'filter_mode'    => 'all',
+                ];
+                if ($coords['lat'] !== null && $coords['lng'] !== null) {
+                    $params['user_lat'] = $coords['lat'];
+                    $params['user_lng'] = $coords['lng'];
+                }
+
+                $results[] = [
+                    'key'             => 'loc-city-' . md5(mb_strtolower($placeText)),
+                    'type'            => 'location',
+                    'location_type'   => 'city',
+                    'location_value'  => $b['city'],
+                    'location_label'  => $placeText,
+                    'tutor_count'     => $cnt,
+                    'lat'             => $coords['lat'],
+                    'lng'             => $coords['lng'],
+                    'badge'           => $cnt . ' ' . ($cnt === 1 ? 'Tutor' : 'Tutors'),
+                    'badge_class'     => 'bg-success-subtle text-success',
+                    'icon'            => 'bi-geo-alt-fill',
+                    'title'           => $placeText,
+                    'subtitle'        => 'City • Verified Tutors Available',
+                    'url'             => '/search?' . http_build_query($params),
+                    'search_keyword'  => $b['city'],
+                    'search_category' => 'teacher',
+                    'subject_id'      => null,
+                ];
+            }
+
+            foreach ($stateBuckets as $b) {
+                $cnt = count($b['users']);
+                $coords = $buildCoordParams($b);
+                $params = [
+                    'lookingfor'     => 'teacher',
+                    'search_state'   => $b['state'],
+                    'location_label' => $b['state'],
+                    'filter_mode'    => 'all',
+                ];
+
+                $results[] = [
+                    'key'             => 'loc-state-' . md5(mb_strtolower($b['state'])),
+                    'type'            => 'location',
+                    'location_type'   => 'state',
+                    'location_value'  => $b['state'],
+                    'location_label'  => $b['state'],
+                    'tutor_count'     => $cnt,
+                    'lat'             => $coords['lat'],
+                    'lng'             => $coords['lng'],
+                    'badge'           => $cnt . ' ' . ($cnt === 1 ? 'Tutor' : 'Tutors'),
+                    'badge_class'     => 'bg-success-subtle text-success',
+                    'icon'            => 'bi-geo-alt-fill',
+                    'title'           => $b['state'],
+                    'subtitle'        => 'State • Verified Tutors Available',
+                    'url'             => '/search?' . http_build_query($params),
+                    'search_keyword'  => $b['state'],
+                    'search_category' => 'teacher',
+                    'subject_id'      => null,
+                ];
+            }
+
+            return array_slice($results, 0, $limit);
+        }
 }

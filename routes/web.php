@@ -46,12 +46,18 @@ Auth::routes();
 
 Route::prefix('admin')->group(function () {
     Route::get('/', function () {
-        return redirect()->route('login');
+        if (Auth::check() && \App\Http\Middleware\EnsureUserRole::resolveRoleFlags(Auth::user())['is_admin']) {
+            return redirect()->route('home');
+        }
+        return redirect()->route('admin.login');
     });
+    Route::get('/login', [LoginController::class, 'showLoginForm'])->name('admin.login');
     Route::post('/logout', [LoginController::class, 'logout'])->name('admin.logout');
 
-    Route::middleware(['auth', 'user_role:admin'])->group(function () {
+    Route::middleware(['auth', 'user_role:admin', 'prevent.back'])->group(function () {
         Route::get('/home', [HomeController::class, 'index'])->name('home');
+        Route::get('/change-password', [HomeController::class, 'changePassword'])->name('admin.change_password');
+        Route::post('/change-password', [HomeController::class, 'updatePassword'])->name('admin.change_password.update');
 Route::get('teacher/updatemore/{id}', [TeacherController::class, 'updateview'])->name('teacher.updatemore');
 Route::post('teacher/updatemore/post/{id}', [TeacherController::class, 'updatemore'])->name('teacher.updatemore.post');
 Route::get('generalsettings', [GeneralSettingController::class, 'index'])->name('generalsettings.index');
@@ -162,6 +168,7 @@ Route::get('/shop_dtails',[FrontController::class, 'shop_dtails'])->name('front.
 Route::get('/shop',[FrontController::class, 'shop'])->name('front.shop');
 Route::get('/studentinterface',[FrontController::class, 'studentinterface'])->name('front.studentinterface');
 Route::get('/search',[FrontController::class, 'search'])->name('front.search');
+Route::get('/search/suggestions',[FrontController::class, 'searchSuggestions'])->name('front.search.suggestions');
 Route::get('/institutions/{slug}', [PublicInstitutionController::class, 'show'])->name('front.institutions.show');
 Route::post('/institutions/{id}/inquiry', [PublicInstitutionController::class, 'submitInquiry'])->name('front.institutions.inquiry');
 Route::get('/demo-view/{token}', [TeacherDemoController::class, 'publicDemoView'])->name('front.demo.view');
@@ -190,7 +197,20 @@ Route::post('/auth/email-otp/login', [FrontAuthController::class, 'VerifyLoginOt
 Route::post('/auth/forgot-password/send-otp', [FrontAuthController::class, 'ForgotPasswordSendOtp'])->name('front.forgot_password.send_otp');
 Route::post('/auth/forgot-password/reset', [FrontAuthController::class, 'ResetPasswordWithOtp'])->name('front.forgot_password.reset');
 
-Route::group(['middleware'=>'auth'],function(){
+// Lightweight uncached session verification endpoint for bfcache / back-button guard
+Route::get('/auth/session-check', function (\Illuminate\Http\Request $request) {
+    $user = $request->user();
+    $flags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($user);
+
+    return \App\Http\Middleware\PreventBackHistory::applyHeaders(
+        response()->json([
+            'authenticated' => (bool) $user,
+            'is_admin'      => (bool) $flags['is_admin'],
+        ])
+    );
+})->name('auth.session_check');
+
+Route::group(['middleware' => ['auth', 'prevent.back', 'address.complete']], function(){
     
     Route::get('/searchhistory/result/{id}',[FrontController::class, 'showsearchresult'])->name('front.show.search');
 Route::get('/searchhistory',[FrontController::class, 'searchhistory'])->name('front.search.history');

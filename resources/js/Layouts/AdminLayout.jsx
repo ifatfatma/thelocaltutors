@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, usePage, router } from '@inertiajs/react';
 import FlashAlert from '../Components/FlashAlert';
 
@@ -6,9 +6,42 @@ export default function AdminLayout({ children, title }) {
     const { auth, settings } = usePage().props;
     const [sidebarOpen, setSidebarOpen] = useState(true);
 
+    // Prevent browser back-button bfcache from displaying stale authenticated admin pages
+    useEffect(() => {
+        const verifyAdminSession = async () => {
+            try {
+                const res = await fetch('/auth/session-check', {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' },
+                });
+                const data = await res.json();
+                if (!data?.authenticated || !data?.is_admin) {
+                    window.location.replace('/admin/login');
+                    return;
+                }
+            } catch {
+                window.location.replace('/admin/login');
+            }
+        };
+
+        const handlePageShow = (event) => {
+            const navEntry = performance.getEntriesByType?.('navigation')?.[0];
+            if (event.persisted || navEntry?.type === 'back_forward') {
+                verifyAdminSession();
+            }
+        };
+
+        window.addEventListener('pageshow', handlePageShow);
+        return () => window.removeEventListener('pageshow', handlePageShow);
+    }, []);
+
     const handleLogout = (e) => {
         e.preventDefault();
-        router.post('/admin/logout');
+        router.post('/admin/logout', {}, {
+            replace: true,
+        });
     };
 
     const currentUrl = window.location.pathname;
@@ -39,6 +72,7 @@ export default function AdminLayout({ children, title }) {
         { label: 'Single Pages', href: '/admin/singlepages', icon: 'bi-file-earmark-text' },
         { label: 'Custom Data', href: '/admin/customdata', icon: 'bi-database' },
         { label: 'General Settings', href: '/admin/settings', icon: 'bi-gear' },
+        { label: 'Change Password', href: '/admin/change-password', icon: 'bi-key' },
     ];
 
     return (
@@ -134,6 +168,11 @@ export default function AdminLayout({ children, title }) {
                                 <li>
                                     <Link className="dropdown-item" href="/dashboard">
                                         <i className="bi bi-speedometer2 me-2"></i>User Dashboard
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link className="dropdown-item" href="/admin/change-password">
+                                        <i className="bi bi-key me-2 text-primary"></i>Change Password
                                     </Link>
                                 </li>
                                 <li>

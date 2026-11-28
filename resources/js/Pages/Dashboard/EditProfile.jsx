@@ -9,6 +9,8 @@ import axios from 'axios';
 export default function EditProfile({
     userdetails = {},
     teacherdetails = {},
+    addressIncomplete = false,
+    resolvedAddress = {},
     states = [],
     boards = [],
     subjects = [],
@@ -16,10 +18,15 @@ export default function EditProfile({
     modes = [],
     days = [],
 }) {
-    const { auth } = usePage().props;
+    const { auth, flash } = usePage().props;
     const isTeacher = Boolean(
         auth?.user?.is_teacher || (auth?.user?.type || '').toLowerCase() === 'teacher'
     );
+    const isAdmin = Boolean(
+        auth?.user?.is_admin || (auth?.user?.type || '').toLowerCase() === 'admin'
+    );
+    const isInstitution = Boolean(auth?.user?.is_institution);
+    const requiresFullAddress = !isAdmin && !isInstitution;
 
     const [form, setForm] = useState({
         name: userdetails?.name || '',
@@ -29,11 +36,12 @@ export default function EditProfile({
         whatsapp: teacherdetails?.whatsapp || '',
         experience: teacherdetails?.experience || '',
         description: teacherdetails?.description || '',
-        address: teacherdetails?.address || '',
-        state: teacherdetails?.state || '',
+        address: resolvedAddress?.address || userdetails?.address || teacherdetails?.address || '',
+        area: resolvedAddress?.area || userdetails?.area || teacherdetails?.block || teacherdetails?.street || '',
+        state: resolvedAddress?.state || userdetails?.state || teacherdetails?.state || '',
         district: teacherdetails?.district || '',
-        city: teacherdetails?.city || '',
-        pincode: teacherdetails?.pincode || '',
+        city: resolvedAddress?.city || userdetails?.city || teacherdetails?.city || '',
+        pincode: resolvedAddress?.pincode || userdetails?.pincode || teacherdetails?.pincode || '',
         latitude: teacherdetails?.latitude || '',
         longitude: teacherdetails?.longitude || '',
         timings: teacherdetails?.timings || '',
@@ -68,6 +76,7 @@ export default function EditProfile({
     }, [imageFile]);
     const [loading, setLoading] = useState(false);
     const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
+    const [fieldErrors, setFieldErrors] = useState({});
     const [detectingLocation, setDetectingLocation] = useState(false);
     const [locationStatus, setLocationStatus] = useState({ type: '', text: '' });
 
@@ -308,6 +317,36 @@ export default function EditProfile({
 
         setLoading(true);
         setStatusMsg({ type: '', text: '' });
+        setFieldErrors({});
+
+        // Client-side full address check for Students & Teachers
+        if (requiresFullAddress) {
+            const clientErrs = {};
+            if (!String(form.address || '').trim()) {
+                clientErrs.address = ['Please enter your street / full address.'];
+            }
+            if (!String(form.area || '').trim()) {
+                clientErrs.area = ['Please enter your area / locality.'];
+            }
+            if (!String(form.state || '').trim()) {
+                clientErrs.state = ['Please select your state.'];
+            }
+            if (!String(form.city || '').trim()) {
+                clientErrs.city = ['Please select or enter your city.'];
+            }
+            if (!/^\d{6}$/.test(String(form.pincode || '').trim())) {
+                clientErrs.pincode = ['Please enter a valid 6-digit Indian PIN code.'];
+            }
+            if (Object.keys(clientErrs).length > 0) {
+                setFieldErrors(clientErrs);
+                setStatusMsg({
+                    type: 'danger',
+                    text: 'Please complete all required address fields (Street Address, Area, City, State, and 6-digit PIN Code).',
+                });
+                setLoading(false);
+                return;
+            }
+        }
 
         // Build final multi-select lists combining selected pills + active "Other" text
         const mergeWithOther = (selectedArr, isOtherActive, otherText, predefinedList) => {
@@ -359,12 +398,23 @@ export default function EditProfile({
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
             setStatusMsg({ type: 'success', text: res.data?.message || 'Profile updated successfully!' });
+            setFieldErrors({});
             setImageFile(null);
-            setTimeout(() => {
-                router.reload({ preserveScroll: true });
-            }, 1800);
+            if (res.data?.redirect_url) {
+                setTimeout(() => {
+                    router.visit(res.data.redirect_url);
+                }, 1100);
+            } else {
+                setTimeout(() => {
+                    router.reload({ preserveScroll: true });
+                }, 1500);
+            }
         } catch (err) {
-            const msg = err.response?.data?.message || 'Error updating profile. Please check your inputs.';
+            const data = err.response?.data || {};
+            if (data.errors && typeof data.errors === 'object') {
+                setFieldErrors(data.errors);
+            }
+            const msg = data.message || 'Error updating profile. Please check your inputs.';
             setStatusMsg({ type: 'danger', text: msg });
         } finally {
             setLoading(false);
@@ -699,63 +749,139 @@ export default function EditProfile({
                                     </div>
                                 </div>
 
-                                {isTeacher && (
+                                {/* Mandatory Address Completion Notice Banner */}
+                                {addressIncomplete && (
+                                    <div className="alert alert-warning border-warning rounded-4 d-flex align-items-start gap-3 p-3 mb-4 shadow-xs" role="alert">
+                                        <i className="bi bi-exclamation-triangle-fill fs-4 text-warning flex-shrink-0 mt-1"></i>
+                                        <div>
+                                            <div className="fw-bold text-dark mb-1">
+                                                Action Required: Complete Your Full Address
+                                            </div>
+                                            <div className="small text-dark">
+                                                {flash?.error ||
+                                                    'Please complete your full address (Street Address, Area/Locality, City, State, and 6-digit PIN Code) and save your profile to access your dashboard and all platform features.'}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Full Address & Location Section (Required for Students & Teachers) */}
+                                {requiresFullAddress && (
                                     <>
-                                        {/* Pan-India Location Section */}
                                         <h5 className="fw-bold text-dark border-bottom pb-2 mb-3 mt-4 d-flex align-items-center gap-2">
                                             <i className="bi bi-geo-alt-fill text-danger"></i>
-                                            <span>Pan-India Location &amp; Tutoring Coverage</span>
-                                        </h5>
-                                <p className="text-secondary small mb-3">
-                                    Select your State/UT and City. This ensures students and parents in your region can match with you for doorstep home tuition or online classes.
-                                </p>
-
-                                <div className="p-3 p-md-4 bg-light rounded-4 border mb-4">
-                                    <IndiaLocationSelector
-                                        stateValue={form.state}
-                                        cityValue={form.city}
-                                        areaValue={form.address}
-                                        pincodeValue={form.pincode}
-                                        onStateChange={(st) => setForm((prev) => ({ ...prev, state: st, city: '' }))}
-                                        onCityChange={(ct) => setForm((prev) => ({ ...prev, city: ct }))}
-                                        onAreaChange={(ar) => setForm((prev) => ({ ...prev, address: ar }))}
-                                        onPincodeChange={(pin) => setForm((prev) => ({ ...prev, pincode: pin }))}
-                                        required={isTeacher}
-                                        stateLabel="State / Union Territory"
-                                        cityLabel="City / District"
-                                        areaLabel="Area / Neighborhood / Street Address"
-                                        pincodeLabel="PIN Code (6 digits)"
-                                    />
-
-                                    {/* Interactive Map Picker & GPS Coordinates */}
-                                    <div className="mt-4 pt-3 border-top">
-                                        <div className="mb-3">
-                                            <span className="fw-bold text-dark d-flex align-items-center gap-2 mb-1">
-                                                <i className="bi bi-map-fill text-primary"></i>
-                                                <span>Interactive Tutoring Location &amp; Map Coordinates</span>
+                                            <span>
+                                                {isTeacher
+                                                    ? 'Full Address & Pan-India Tutoring Location'
+                                                    : 'Full Residential Address & Location'}
                                             </span>
-                                        </div>
+                                            <span className="badge bg-danger-subtle text-danger rounded-pill small fw-semibold ms-1">
+                                                Required
+                                            </span>
+                                        </h5>
+                                        <p className="text-secondary small mb-3">
+                                            {isTeacher
+                                                ? 'Enter your complete street address, area/locality, state, city, and 6-digit PIN code so local students and parents can find you accurately.'
+                                                : 'Enter your complete street address, area/locality, state, city, and 6-digit PIN code so we can match you with verified local tutors near you.'}
+                                        </p>
 
-                                        <MapLocationPicker
-                                            latitude={form.latitude}
-                                            longitude={form.longitude}
-                                            onChange={({ lat, lng, area, pincode }) => {
-                                                setForm((prev) => ({
-                                                    ...prev,
-                                                    latitude: lat,
-                                                    longitude: lng,
-                                                    ...(area && !prev.address ? { address: area } : {}),
-                                                    ...(pincode && !prev.pincode ? { pincode: pincode } : {}),
-                                                }));
-                                            }}
-                                            stateName={form.state}
-                                            cityName={form.city}
-                                            areaName={form.address}
-                                            pincode={form.pincode}
-                                            height="380px"
-                                        />
-                                    </div>
-                                </div>
+                                        <div className="p-3 p-md-4 bg-light rounded-4 border mb-4">
+                                            {/* Street / Full Address Field */}
+                                            <div className="mb-3">
+                                                <label className="form-label small fw-semibold text-secondary">
+                                                    Street / Full Address <span className="text-danger">*</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    className={`form-control ${fieldErrors.address ? 'is-invalid' : ''}`}
+                                                    placeholder="House/Flat No., Building Name, Street / Road Name"
+                                                    value={form.address}
+                                                    onChange={(e) => {
+                                                        setForm((prev) => ({ ...prev, address: e.target.value }));
+                                                        if (fieldErrors.address) {
+                                                            setFieldErrors((prev) => ({ ...prev, address: undefined }));
+                                                        }
+                                                    }}
+                                                    required
+                                                />
+                                                {fieldErrors.address && (
+                                                    <div className="invalid-feedback d-block">{fieldErrors.address[0]}</div>
+                                                )}
+                                            </div>
+
+                                            <IndiaLocationSelector
+                                                stateValue={form.state}
+                                                cityValue={form.city}
+                                                areaValue={form.area}
+                                                pincodeValue={form.pincode}
+                                                onStateChange={(st) => {
+                                                    setForm((prev) => ({ ...prev, state: st, city: '' }));
+                                                    if (fieldErrors.state) setFieldErrors((prev) => ({ ...prev, state: undefined }));
+                                                }}
+                                                onCityChange={(ct) => {
+                                                    setForm((prev) => ({ ...prev, city: ct }));
+                                                    if (fieldErrors.city) setFieldErrors((prev) => ({ ...prev, city: undefined }));
+                                                }}
+                                                onAreaChange={(ar) => {
+                                                    setForm((prev) => ({ ...prev, area: ar }));
+                                                    if (fieldErrors.area) setFieldErrors((prev) => ({ ...prev, area: undefined }));
+                                                }}
+                                                onPincodeChange={(pin) => {
+                                                    setForm((prev) => ({ ...prev, pincode: pin }));
+                                                    if (fieldErrors.pincode) setFieldErrors((prev) => ({ ...prev, pincode: undefined }));
+                                                }}
+                                                required={true}
+                                                stateLabel="State / Union Territory"
+                                                cityLabel="City / District"
+                                                areaLabel="Area / Locality / Neighborhood"
+                                                pincodeLabel="PIN Code (6 digits)"
+                                            />
+
+                                            {(fieldErrors.state || fieldErrors.city || fieldErrors.area || fieldErrors.pincode) && (
+                                                <div className="mt-2 d-flex flex-column gap-1">
+                                                    {fieldErrors.state && <div className="text-danger small"><i className="bi bi-exclamation-circle me-1"></i>{fieldErrors.state[0]}</div>}
+                                                    {fieldErrors.city && <div className="text-danger small"><i className="bi bi-exclamation-circle me-1"></i>{fieldErrors.city[0]}</div>}
+                                                    {fieldErrors.area && <div className="text-danger small"><i className="bi bi-exclamation-circle me-1"></i>{fieldErrors.area[0]}</div>}
+                                                    {fieldErrors.pincode && <div className="text-danger small"><i className="bi bi-exclamation-circle me-1"></i>{fieldErrors.pincode[0]}</div>}
+                                                </div>
+                                            )}
+
+                                            {/* Interactive Map Picker & GPS Coordinates (Teachers Only) */}
+                                            {isTeacher && (
+                                                <div className="mt-4 pt-3 border-top">
+                                                    <div className="mb-3">
+                                                        <span className="fw-bold text-dark d-flex align-items-center gap-2 mb-1">
+                                                            <i className="bi bi-map-fill text-primary"></i>
+                                                            <span>Interactive Tutoring Location &amp; Map Coordinates</span>
+                                                        </span>
+                                                    </div>
+
+                                                    <MapLocationPicker
+                                                        latitude={form.latitude}
+                                                        longitude={form.longitude}
+                                                        onChange={({ lat, lng, area, pincode }) => {
+                                                            setForm((prev) => ({
+                                                                ...prev,
+                                                                latitude: lat,
+                                                                longitude: lng,
+                                                                ...(area && !prev.area ? { area: area } : {}),
+                                                                ...(pincode && !prev.pincode ? { pincode: pincode } : {}),
+                                                            }));
+                                                        }}
+                                                        stateName={form.state}
+                                                        cityName={form.city}
+                                                        areaName={form.area || form.address}
+                                                        pincode={form.pincode}
+                                                        height="380px"
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
+
+                                {isTeacher && (
+                                    <>
 
                                 {/* Teacher-Specific Qualifications & Pedagogy */}
                                 <h5 className="fw-bold text-dark border-bottom pb-2 mb-3 mt-4 d-flex align-items-center gap-2">

@@ -16,13 +16,15 @@ class CourseCategoryAndCourseSeeder extends Seeder
         // 1. Insert Course Categories
         // ----------------------------------------------------------------
         $categories = [
-            ['title' => 'TIF Core Mathematics',   'slug' => 'tif-core-mathematics',   'description' => 'Conceptual, structured Mathematics programs from middle school to Class 11-12 & board mastery.'],
-            ['title' => 'Artificial Intelligence',  'slug' => 'artificial-intelligence', 'description' => 'Hands-on AI concepts, prompt engineering, practical automation, and machine learning fundamentals.'],
-            ['title' => 'Basic Computer Course',    'slug' => 'basic-computer-course',   'description' => 'Computer fundamentals, typing, MS Office, internet literacy, and digital productivity skills.'],
-            ['title' => 'Science',                  'slug' => 'science',                 'description' => 'Physics, Chemistry, and Biology for CBSE, ICSE, and West Bengal State boards.'],
-            ['title' => 'English Language',         'slug' => 'english-language',        'description' => 'Grammar, Literature, Spoken English, Creative Writing, and School Board preparation.'],
-            ['title' => 'Commerce & Accounts',      'slug' => 'commerce-accounts',       'description' => 'Accountancy, Economics, Business Studies, and Commerce fundamentals.'],
-            ['title' => 'Competitive Exams',        'slug' => 'competitive-exams',       'description' => 'NEET, JEE Main, Foundation Olympiads, and Entrance Test coaching.'],
+            ['title' => 'TIF Core Mathematics',        'slug' => 'tif-core-mathematics',      'description' => 'Conceptual, structured Mathematics programs from middle school to Class 11-12 & board mastery.'],
+            ['title' => 'Artificial Intelligence',     'slug' => 'artificial-intelligence',   'description' => 'Hands-on AI concepts, prompt engineering, practical automation, and machine learning fundamentals.'],
+            ['title' => 'Basic Computer Course',       'slug' => 'basic-computer-course',     'description' => 'Computer fundamentals, typing, MS Office, internet literacy, and digital productivity skills.'],
+            ['title' => 'Computer Science & Coding',   'slug' => 'computer-science-coding',   'description' => 'Python, Web Development, Programming fundamentals, and school Computer Science for all boards.'],
+            ['title' => 'Science',                     'slug' => 'science',                   'description' => 'Physics, Chemistry, and Biology for CBSE, ICSE, and West Bengal State boards.'],
+            ['title' => 'English Language',            'slug' => 'english-language',          'description' => 'Grammar, Literature, Spoken English, Creative Writing, and School Board preparation.'],
+            ['title' => 'Commerce & Accounts',         'slug' => 'commerce-accounts',         'description' => 'Accountancy, Economics, Business Studies, and Commerce fundamentals.'],
+            ['title' => 'Humanities & Social Studies', 'slug' => 'humanities-social-studies', 'description' => 'History, Geography, Civics, and Environmental Science for school and board exams.'],
+            ['title' => 'Competitive Exams',           'slug' => 'competitive-exams',         'description' => 'NEET, JEE Main, Foundation Olympiads, and Entrance Test coaching.'],
         ];
 
         $catIds = [];
@@ -33,6 +35,7 @@ class CourseCategoryAndCourseSeeder extends Seeder
                     'title'       => $cat['title'],
                     'description' => $cat['description'],
                     'is_active'   => '1',
+                    'deleted_at'  => null,
                     'updated_at'  => $now,
                 ]);
                 $catIds[$cat['slug']] = $existing->id;
