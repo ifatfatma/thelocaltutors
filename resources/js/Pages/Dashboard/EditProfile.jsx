@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, usePage, router } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import IndiaLocationSelector from '../../Components/IndiaLocationSelector';
-import InstitutionFormFields from '../../Components/InstitutionFormFields';
 import PreferredAreasInput from '../../Components/PreferredAreasInput';
 import MapLocationPicker from '../../components/MapLocationPicker';
 import RichTextEditor from '../../components/RichTextEditor';
@@ -39,7 +38,14 @@ export default function EditProfile({
             ? auth.user.type
             : '')
     ).toLowerCase();
-    const isUniversity = Boolean(isInstitution && resolvedInstitutionType === 'university');
+    const institutionCategoryLabel =
+        institutiondetails?.type_label ||
+        ({
+            university: 'University',
+            college: 'College',
+            school: 'School',
+            coaching_institute: 'Coaching Institute',
+        }[resolvedInstitutionType] || 'Institution');
     const isStudent = Boolean(
         !isTeacher && !isAdmin && !isInstitution &&
         (auth?.user?.is_student || (auth?.user?.type || '').toLowerCase() === 'student')
@@ -126,50 +132,51 @@ export default function EditProfile({
         preferred_timings: studentprofile?.preferred_timings || '',
         preferred_tutor_gender: studentprofile?.preferred_tutor_gender || 'Any',
         learning_notes: studentprofile?.learning_notes || '',
+        // Institution Representative & Desk Fields
+        rep_designation: (() => {
+            const val = (institutiondetails?.details?.representative?.designation || '').trim();
+            if (!val) return '';
+            const predefined = [
+                'Director / Principal',
+                'Vice Chancellor / Registrar',
+                'Admissions Officer',
+                'Academic Counselor',
+                'Founder / Owner',
+                'Department Coordinator',
+                'Administrator',
+                'Other',
+            ];
+            return predefined.includes(val) ? val : 'Other';
+        })(),
+        rep_other_designation: (() => {
+            const val = (institutiondetails?.details?.representative?.designation || '').trim();
+            if (!val) return '';
+            const predefined = [
+                'Director / Principal',
+                'Vice Chancellor / Registrar',
+                'Admissions Officer',
+                'Academic Counselor',
+                'Founder / Owner',
+                'Department Coordinator',
+                'Administrator',
+                'Other',
+            ];
+            return predefined.includes(val) ? '' : val;
+        })(),
+        rep_department: institutiondetails?.details?.representative?.department || '',
+        rep_alternate_phone: institutiondetails?.details?.representative?.alternate_phone || '',
+        rep_notify_email:
+            institutiondetails?.details?.representative?.notify_email !== undefined
+                ? Boolean(institutiondetails.details.representative.notify_email)
+                : true,
+        rep_notify_whatsapp:
+            institutiondetails?.details?.representative?.notify_whatsapp !== undefined
+                ? Boolean(institutiondetails.details.representative.notify_whatsapp)
+                : true,
     });
 
     const [imageFile, setImageFile] = useState(null);
     const [imagePreviewUrl, setImagePreviewUrl] = useState(null);
-
-    // University Institution Profile Form State
-    const buildInstFormState = (inst, user) => ({
-        institution_type: 'university',
-        name: inst?.name || user?.name || '',
-        tagline: inst?.tagline || '',
-        established_year: inst?.established_year || '',
-        ownership_type: inst?.ownership_type || '',
-        phone: inst?.phone || user?.mobile || '',
-        whatsapp: inst?.whatsapp || '',
-        email: inst?.email || user?.email || '',
-        website: inst?.website || '',
-        admission_status: inst?.admission_status || 'open',
-        fee_range: inst?.fee_range || '',
-        overview: inst?.overview || '',
-        admission_process: inst?.admission_process || '',
-        address: inst?.address || '',
-        area: inst?.area || '',
-        city: inst?.city || '',
-        district: inst?.district || '',
-        state: inst?.state || '',
-        pincode: inst?.pincode || '',
-        latitude: inst?.latitude || '',
-        longitude: inst?.longitude || '',
-        logo: inst?.logo || '',
-        cover_image: inst?.cover_image || '',
-        brochure_pdf: inst?.brochure_pdf || '',
-        facilities: Array.isArray(inst?.facilities) ? inst.facilities : [],
-        details: inst?.details && typeof inst.details === 'object' ? inst.details : {},
-        programs: Array.isArray(inst?.programs) ? inst.programs : [],
-    });
-
-    const [instForm, setInstForm] = useState(() => buildInstFormState(institutiondetails, userdetails));
-    const [instFiles, setInstFiles] = useState({ logo: null, cover_image: null, brochure_pdf: null });
-
-    useEffect(() => {
-        if (isUniversity && institutiondetails) {
-            setInstForm(buildInstFormState(institutiondetails, userdetails));
-        }
-    }, [institutiondetails]);
 
     useEffect(() => {
         if (!imageFile) {
@@ -500,15 +507,22 @@ export default function EditProfile({
                 ? (form.other_class_or_course || '').trim() || 'Other'
                 : form.current_class_or_course;
 
+        const resolvedRepDesignation =
+            form.rep_designation === 'Other'
+                ? (form.rep_other_designation || '').trim() || 'Other'
+                : form.rep_designation;
+
         const submissionData = {
             ...form,
             current_class_or_course: resolvedClassOrCourse,
+            rep_designation: resolvedRepDesignation,
             qualification: finalQualification,
             subjects: finalSubjects,
             board: finalBoard,
             subjects_needed: finalStudentSubjects.join(', '),
         };
         delete submissionData.other_class_or_course;
+        delete submissionData.rep_other_designation;
 
         const formData = new FormData();
         Object.keys(submissionData).forEach((k) => {
@@ -524,41 +538,6 @@ export default function EditProfile({
             formData.append('image', imageFile);
         }
 
-        if (isUniversity) {
-            if (!String(instForm.name || '').trim()) {
-                setFieldErrors({ inst_name: ['Please enter the University Name.'] });
-                setStatusMsg({ type: 'danger', text: 'Please enter the University Name before saving.' });
-                setLoading(false);
-                return;
-            }
-            formData.append('inst_name', instForm.name ?? '');
-            formData.append('inst_tagline', instForm.tagline ?? '');
-            formData.append('inst_established_year', instForm.established_year ?? '');
-            formData.append('inst_ownership_type', instForm.ownership_type ?? '');
-            formData.append('inst_phone', instForm.phone ?? '');
-            formData.append('inst_whatsapp', instForm.whatsapp ?? '');
-            formData.append('inst_email', instForm.email ?? '');
-            formData.append('inst_website', instForm.website ?? '');
-            formData.append('inst_admission_status', instForm.admission_status ?? 'open');
-            formData.append('inst_fee_range', instForm.fee_range ?? '');
-            formData.append('inst_overview', instForm.overview ?? '');
-            formData.append('inst_admission_process', instForm.admission_process ?? '');
-            formData.append('inst_address', instForm.address ?? '');
-            formData.append('inst_area', instForm.area ?? '');
-            formData.append('inst_city', instForm.city ?? '');
-            formData.append('inst_district', instForm.district ?? '');
-            formData.append('inst_state', instForm.state ?? '');
-            formData.append('inst_pincode', instForm.pincode ?? '');
-            formData.append('inst_latitude', instForm.latitude ?? '');
-            formData.append('inst_longitude', instForm.longitude ?? '');
-            formData.append('inst_facilities', JSON.stringify(instForm.facilities || []));
-            formData.append('inst_details', JSON.stringify(instForm.details || {}));
-            formData.append('inst_programs', JSON.stringify(instForm.programs || []));
-            if (instFiles.logo) formData.append('logo', instFiles.logo);
-            if (instFiles.cover_image) formData.append('cover_image', instFiles.cover_image);
-            if (instFiles.brochure_pdf) formData.append('brochure_pdf', instFiles.brochure_pdf);
-        }
-
         try {
             const res = await axios.post('/EditProfilePost', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
@@ -566,12 +545,6 @@ export default function EditProfile({
             setStatusMsg({ type: 'success', text: res.data?.message || 'Profile updated successfully!' });
             setFieldErrors({});
             setImageFile(null);
-            if (isUniversity) {
-                setInstFiles({ logo: null, cover_image: null, brochure_pdf: null });
-                if (res.data?.institution) {
-                    setInstForm(buildInstFormState(res.data.institution, res.data?.user || userdetails));
-                }
-            }
             if (res.data?.redirect_url) {
                 setTimeout(() => {
                     router.visit(res.data.redirect_url);
@@ -618,15 +591,15 @@ export default function EditProfile({
                             <h2 className="fw-bold text-dark mb-1">
                                 {isTeacher
                                     ? 'Teacher Profile & Pan-India Location'
-                                    : isUniversity
-                                    ? 'University Profile & Campus Details'
+                                    : isInstitution
+                                    ? 'Representative Account Profile'
                                     : 'Edit Profile'}
                             </h2>
                             <p className="text-secondary small mb-0">
                                 {isTeacher
                                     ? 'Keep your personal contact information, teaching credentials, and Pan-India service location up to date.'
-                                    : isUniversity
-                                    ? 'Manage your university identity, approvals, programs, campus facilities, and map location.'
+                                    : isInstitution
+                                    ? 'Manage your representative account details, designation, desk contact, and inquiry alerts.'
                                     : 'Keep your personal contact information, email, and mobile number up to date.'}
                             </p>
                         </div>
@@ -639,12 +612,12 @@ export default function EditProfile({
                                 <span>Recorded Demo Sessions</span>
                             </Link>
                         )}
-                        {isUniversity && (
+                        {isInstitution && (
                             <Link
-                                href="/institution/dashboard"
+                                href="/dashboard/institution"
                                 className="btn btn-outline-primary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
                             >
-                                <i className="bi bi-bank2"></i>
+                                <i className="bi bi-building-gear"></i>
                                 <span>Institution Dashboard</span>
                             </Link>
                         )}
@@ -1408,25 +1381,188 @@ export default function EditProfile({
                                     </>
                                 )}
 
-                                {isUniversity && (
-                                    <div className="mt-4 pt-3 border-top">
-                                        <InstitutionFormFields
-                                            form={instForm}
-                                            setForm={setInstForm}
-                                            files={instFiles}
-                                            setFiles={setInstFiles}
-                                            errors={{
-                                                name: fieldErrors.inst_name?.[0],
-                                                email: fieldErrors.inst_email?.[0],
-                                                phone: fieldErrors.inst_phone?.[0],
-                                                website: fieldErrors.inst_website?.[0],
-                                                address: fieldErrors.inst_address?.[0],
-                                                pincode: fieldErrors.inst_pincode?.[0],
+                                {isInstitution && (
+                                    <>
+                                        {/* Linked Institution Quick-Access Banner */}
+                                        <div
+                                            className="p-3 p-md-4 rounded-4 border mb-4"
+                                            style={{
+                                                background: 'linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)',
+                                                borderColor: '#bfdbfe',
                                             }}
-                                            isAdmin={false}
-                                            allowTypeChange={false}
-                                        />
-                                    </div>
+                                        >
+                                            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                                                <div className="d-flex align-items-start gap-3">
+                                                    <div
+                                                        className="rounded-3 bg-primary text-white d-flex align-items-center justify-content-center flex-shrink-0 shadow-xs"
+                                                        style={{ width: '48px', height: '48px', fontSize: '1.35rem' }}
+                                                    >
+                                                        <i className="bi bi-bank2"></i>
+                                                    </div>
+                                                    <div>
+                                                        <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                            <h5 className="fw-bold text-dark mb-0">
+                                                                {institutiondetails?.name || userdetails?.name || 'Your Institution'}
+                                                            </h5>
+                                                            <span className="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle fw-semibold">
+                                                                {institutionCategoryLabel}
+                                                            </span>
+                                                            {institutiondetails?.verification_status === 'approved' ? (
+                                                                <span className="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold">
+                                                                    <i className="bi bi-patch-check-fill me-1"></i>Approved
+                                                                </span>
+                                                            ) : institutiondetails?.verification_status === 'rejected' ? (
+                                                                <span className="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-semibold">
+                                                                    <i className="bi bi-x-circle-fill me-1"></i>Rejected
+                                                                </span>
+                                                            ) : (
+                                                                <span className="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold">
+                                                                    <i className="bi bi-hourglass-split me-1"></i>Pending Admin Approval
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-secondary small mb-0">
+                                                            Edit your public campus profile, programs &amp; fee structure, facilities, gallery photos, brochure PDF, and map pin from the Institution Portal.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <Link
+                                                    href="/dashboard/institution"
+                                                    className="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2"
+                                                >
+                                                    <span>Manage Institution Profile, Programs &amp; Gallery &rarr;</span>
+                                                </Link>
+                                            </div>
+                                        </div>
+
+                                        {/* Representative & Desk Details */}
+                                        <h5 className="fw-bold text-dark border-bottom pb-2 mb-3 mt-4 d-flex align-items-center gap-2">
+                                            <i className="bi bi-person-badge-fill text-primary"></i>
+                                            <span>Representative &amp; Desk Details</span>
+                                        </h5>
+                                        <p className="text-muted small mb-3">
+                                            Keep your designation, desk contact, and admission inquiry notification preferences up to date.
+                                        </p>
+
+                                        <div className="p-3 p-md-4 bg-light bg-opacity-50 border rounded-4 mb-4">
+                                            <div className="row g-3">
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Designation / Role in Institution
+                                                    </label>
+                                                    <select
+                                                        className={`form-select ${fieldErrors.rep_designation ? 'is-invalid' : ''}`}
+                                                        value={form.rep_designation}
+                                                        onChange={(e) => setForm({ ...form, rep_designation: e.target.value })}
+                                                    >
+                                                        <option value="">Select Designation</option>
+                                                        <option value="Director / Principal">Director / Principal</option>
+                                                        <option value="Vice Chancellor / Registrar">Vice Chancellor / Registrar</option>
+                                                        <option value="Admissions Officer">Admissions Officer</option>
+                                                        <option value="Academic Counselor">Academic Counselor</option>
+                                                        <option value="Founder / Owner">Founder / Owner</option>
+                                                        <option value="Department Coordinator">Department Coordinator</option>
+                                                        <option value="Administrator">Administrator</option>
+                                                        <option value="Other">Other</option>
+                                                    </select>
+                                                    {form.rep_designation === 'Other' && (
+                                                        <input
+                                                            type="text"
+                                                            className="form-control form-control-sm mt-2"
+                                                            placeholder="Specify your designation (e.g. Dean, Trustee)"
+                                                            value={form.rep_other_designation}
+                                                            onChange={(e) => setForm({ ...form, rep_other_designation: e.target.value })}
+                                                        />
+                                                    )}
+                                                    {fieldErrors.rep_designation && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.rep_designation[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Department / Desk
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        className={`form-control ${fieldErrors.rep_department ? 'is-invalid' : ''}`}
+                                                        placeholder="e.g. Admissions Desk, Registrar Office"
+                                                        value={form.rep_department}
+                                                        onChange={(e) => setForm({ ...form, rep_department: e.target.value })}
+                                                    />
+                                                    {fieldErrors.rep_department && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.rep_department[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Alternate / Landline Number
+                                                    </label>
+                                                    <input
+                                                        type="tel"
+                                                        className={`form-control ${fieldErrors.rep_alternate_phone ? 'is-invalid' : ''}`}
+                                                        placeholder="e.g. 033-2241-XXXX or helpline"
+                                                        value={form.rep_alternate_phone}
+                                                        onChange={(e) => setForm({ ...form, rep_alternate_phone: e.target.value })}
+                                                    />
+                                                    {fieldErrors.rep_alternate_phone && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.rep_alternate_phone[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-12 mt-2">
+                                                    <label className="form-label small fw-semibold text-secondary d-block mb-2">
+                                                        New Student Inquiry Notification Alerts
+                                                    </label>
+                                                    <div className="row g-3">
+                                                        <div className="col-md-6">
+                                                            <div className="p-3 bg-white rounded-3 border h-100">
+                                                                <div className="form-check form-switch mb-1">
+                                                                    <input
+                                                                        className="form-check-input"
+                                                                        type="checkbox"
+                                                                        role="switch"
+                                                                        id="repNotifyEmail"
+                                                                        checked={Boolean(form.rep_notify_email)}
+                                                                        onChange={(e) => setForm({ ...form, rep_notify_email: e.target.checked })}
+                                                                    />
+                                                                    <label className="form-check-label fw-semibold text-dark" htmlFor="repNotifyEmail">
+                                                                        <i className="bi bi-envelope-fill text-primary me-1"></i>
+                                                                        Email Alerts
+                                                                    </label>
+                                                                </div>
+                                                                <div className="small text-muted">
+                                                                    Receive instant email notifications when a student submits an admission inquiry.
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <div className="col-md-6">
+                                                            <div className="p-3 bg-white rounded-3 border h-100">
+                                                                <div className="form-check form-switch mb-1">
+                                                                    <input
+                                                                        className="form-check-input"
+                                                                        type="checkbox"
+                                                                        role="switch"
+                                                                        id="repNotifyWhatsapp"
+                                                                        checked={Boolean(form.rep_notify_whatsapp)}
+                                                                        onChange={(e) => setForm({ ...form, rep_notify_whatsapp: e.target.checked })}
+                                                                    />
+                                                                    <label className="form-check-label fw-semibold text-dark" htmlFor="repNotifyWhatsapp">
+                                                                        <i className="bi bi-whatsapp text-success me-1"></i>
+                                                                        WhatsApp Alerts
+                                                                    </label>
+                                                                </div>
+                                                                <div className="small text-muted">
+                                                                    Enable WhatsApp alert preference for incoming student admission leads.
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </>
                                 )}
 
                                 {isTeacher && (

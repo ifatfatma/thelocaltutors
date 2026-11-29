@@ -81,6 +81,7 @@ class InstitutionService
         $institution->facilities = array_values(array_unique(array_filter(array_map('trim', (array)$facilities))));
 
         // Category-Specific Details (JSON object)
+        $existingDetails = is_array($institution->details) ? $institution->details : [];
         $details = $request->input('details', []);
         if (is_string($details)) {
             $decoded = json_decode($details, true);
@@ -91,6 +92,9 @@ class InstitutionService
                 if (isset($details[$richKey]) && is_string($details[$richKey])) {
                     $details[$richKey] = HtmlSanitizer::clean($details[$richKey]);
                 }
+            }
+            if (!array_key_exists('representative', $details) && isset($existingDetails['representative'])) {
+                $details['representative'] = $existingDetails['representative'];
             }
         }
         $institution->details = $details;

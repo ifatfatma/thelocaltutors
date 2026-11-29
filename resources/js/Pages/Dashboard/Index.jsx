@@ -60,6 +60,8 @@ export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 
             title: 'Edit Profile',
             desc: canManageTeaching
                 ? 'Update your contact information, location, and teaching profile details.'
+                : isInstitution
+                ? 'Update your representative account details, designation, desk contact, and inquiry alerts.'
                 : 'Update your personal details, email, mobile number, and profile photo.',
             href: '/editprofile',
             icon: 'bi-pencil-square',
@@ -72,20 +74,24 @@ export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 
             icon: 'bi-key-fill',
             color: 'warning',
         },
-        {
-            title: 'Saved Courses',
-            desc: 'Access bookmarked courses that you are interested in.',
-            href: '/myfavouritecourses',
-            icon: 'bi-heart-fill',
-            color: 'danger',
-        },
-        {
-            title: 'My Enrolled Courses',
-            desc: 'View courses you have joined and check your enrollment status.',
-            href: '/mycourses',
-            icon: 'bi-mortarboard-fill',
-            color: 'success',
-        },
+        ...(!isInstitution
+            ? [
+                  {
+                      title: 'Saved Courses',
+                      desc: 'Access bookmarked courses that you are interested in.',
+                      href: '/myfavouritecourses',
+                      icon: 'bi-heart-fill',
+                      color: 'danger',
+                  },
+                  {
+                      title: 'My Enrolled Courses',
+                      desc: 'View courses you have joined and check your enrollment status.',
+                      href: '/mycourses',
+                      icon: 'bi-mortarboard-fill',
+                      color: 'success',
+                  },
+              ]
+            : []),
         {
             title: 'Search History',
             desc: 'Review and re-run your previous teacher and tutor searches.',
