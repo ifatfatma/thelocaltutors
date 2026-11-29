@@ -195,6 +195,26 @@ export default function SearchResults({
     const currentRadius = Number(searchdetails?.radius_km ?? searchdetails?.search_radius ?? 0);
     const currentArea = searchdetails?.area || '';
     const currentPincode = searchdetails?.pincode || '';
+    const isTutorSearch = primaryCategory === 'teacher' || primaryCategory === 'tutor';
+    const currentGender = (() => {
+        const raw = String(searchdetails?.gender || searchdetails?.search_gender || 'any').toLowerCase().trim();
+        if (raw === 'male' || raw === 'female') return raw;
+        return 'any';
+    })();
+    const TUTOR_GENDER_OPTIONS = [
+        { value: 'any', label: 'Any Gender' },
+        { value: 'female', label: 'Female' },
+        { value: 'male', label: 'Male' },
+    ];
+    const handleGenderChange = (genderVal) => {
+        router.get('/search', {
+            ...searchdetails,
+            lookingfor: primaryCategory,
+            gender: genderVal,
+            search_gender: genderVal === 'male' ? 'Male' : genderVal === 'female' ? 'Female' : '',
+            page: 1,
+        }, { preserveState: false, preserveScroll: true });
+    };
     const RADIUS_OPTIONS = [
         { value: 0, label: 'All' },
         { value: 2, label: '2 km' },
@@ -449,6 +469,7 @@ export default function SearchResults({
             search_board: modalForm.search_board,
             search_subject: modalForm.search_subject,
             search_gender: modalForm.search_gender,
+            gender: modalForm.search_gender ? String(modalForm.search_gender).toLowerCase() : 'any',
             search_radius: modalForm.search_radius,
             keyword: modalSubjectInput.trim() || searchQuery.trim(),
             user_lat: modalForm.user_lat,
@@ -477,6 +498,7 @@ export default function SearchResults({
             next.radius_km = 0;
         } else if (filterKey === 'gender') {
             next.search_gender = '';
+            next.gender = 'any';
         } else if (filterKey === 'area') {
             next.area = '';
             next.location_label = '';
@@ -884,6 +906,35 @@ export default function SearchResults({
                                 </select>
                             </div>
 
+                            {/* Tutor Gender Quick Filter Pills (Tutors / Teachers only) */}
+                            {isTutorSearch && (
+                                <div
+                                    className="d-inline-flex align-items-center bg-light border rounded-pill px-2 py-1 gap-1 shadow-xs"
+                                    title={searchdetails?.gender_from_profile ? 'Applied from your Student Profile preference' : 'Filter tutors by gender'}
+                                >
+                                    <i className="bi bi-person-hearts text-primary small ms-1"></i>
+                                    <span className="small fw-semibold text-secondary me-1 d-none d-sm-inline">Gender:</span>
+                                    {TUTOR_GENDER_OPTIONS.map((opt) => {
+                                        const active = currentGender === opt.value;
+                                        return (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                className={`btn btn-sm rounded-pill px-2 py-0 fw-semibold ${
+                                                    active
+                                                        ? 'btn-primary text-white shadow-xs'
+                                                        : 'btn-light border-0 text-secondary'
+                                                }`}
+                                                style={{ fontSize: '0.78rem', lineHeight: '1.7' }}
+                                                onClick={() => handleGenderChange(opt.value)}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+
                             {/* Near Me (GPS) Button */}
                             <button
                                 type="button"
@@ -1027,9 +1078,12 @@ export default function SearchResults({
                                 </span>
                             )}
 
-                            {searchdetails?.search_gender && (
+                            {isTutorSearch && searchdetails?.search_gender && (
                                 <span className="badge bg-secondary-subtle text-secondary border rounded-pill py-1 px-3 d-inline-flex align-items-center gap-1 small">
-                                    <span>Gender: {searchdetails.search_gender}</span>
+                                    <span>
+                                        Gender: {searchdetails.search_gender}
+                                        {searchdetails?.gender_from_profile ? ' (Profile Pref)' : ''}
+                                    </span>
                                     <button
                                         type="button"
                                         className="btn-close ms-1"
@@ -1042,7 +1096,7 @@ export default function SearchResults({
                             <button
                                 type="button"
                                 className="btn btn-sm btn-link text-muted p-0 small text-decoration-none ms-2"
-                                onClick={() => router.get('/search', { lookingfor: 'teacher', filter_mode: 'all' })}
+                                onClick={() => router.get('/search', { lookingfor: 'teacher', filter_mode: 'all', gender: 'any', search_gender: '' })}
                             >
                                 Clear All
                             </button>
@@ -1346,54 +1400,56 @@ export default function SearchResults({
                                             </select>
                                         </div>
 
-                                        {/* Gender */}
-                                        <div className="col-md-12">
-                                            <label className="form-label small fw-bold text-dark mb-1">Educator Gender</label>
-                                            <div className="d-flex align-items-center gap-3">
-                                                <div className="form-check">
-                                                    <input
-                                                        className="form-check-input"
-                                                        type="radio"
-                                                        name="modal_gender"
-                                                        id="modalGenderAny"
-                                                        value=""
-                                                        checked={modalForm.search_gender === ''}
-                                                        onChange={() => setModalForm({ ...modalForm, search_gender: '' })}
-                                                    />
-                                                    <label className="form-check-label small" htmlFor="modalGenderAny">
-                                                        Any Gender
-                                                    </label>
-                                                </div>
-                                                <div className="form-check">
-                                                    <input
-                                                        className="form-check-input"
-                                                        type="radio"
-                                                        name="modal_gender"
-                                                        id="modalGenderMale"
-                                                        value="Male"
-                                                        checked={modalForm.search_gender === 'Male'}
-                                                        onChange={() => setModalForm({ ...modalForm, search_gender: 'Male' })}
-                                                    />
-                                                    <label className="form-check-label small" htmlFor="modalGenderMale">
-                                                        Male
-                                                    </label>
-                                                </div>
-                                                <div className="form-check">
-                                                    <input
-                                                        className="form-check-input"
-                                                        type="radio"
-                                                        name="modal_gender"
-                                                        id="modalGenderFemale"
-                                                        value="Female"
-                                                        checked={modalForm.search_gender === 'Female'}
-                                                        onChange={() => setModalForm({ ...modalForm, search_gender: 'Female' })}
-                                                    />
-                                                    <label className="form-check-label small" htmlFor="modalGenderFemale">
-                                                        Female
-                                                    </label>
+                                        {/* Gender (Tutors / Teachers only) */}
+                                        {(modalForm.lookingfor === 'teacher' || modalForm.lookingfor === 'tutor') && (
+                                            <div className="col-md-12">
+                                                <label className="form-label small fw-bold text-dark mb-1">Educator Gender</label>
+                                                <div className="d-flex align-items-center gap-3">
+                                                    <div className="form-check">
+                                                        <input
+                                                            className="form-check-input"
+                                                            type="radio"
+                                                            name="modal_gender"
+                                                            id="modalGenderAny"
+                                                            value=""
+                                                            checked={modalForm.search_gender === ''}
+                                                            onChange={() => setModalForm({ ...modalForm, search_gender: '' })}
+                                                        />
+                                                        <label className="form-check-label small" htmlFor="modalGenderAny">
+                                                            Any Gender
+                                                        </label>
+                                                    </div>
+                                                    <div className="form-check">
+                                                        <input
+                                                            className="form-check-input"
+                                                            type="radio"
+                                                            name="modal_gender"
+                                                            id="modalGenderFemale"
+                                                            value="Female"
+                                                            checked={modalForm.search_gender === 'Female'}
+                                                            onChange={() => setModalForm({ ...modalForm, search_gender: 'Female' })}
+                                                        />
+                                                        <label className="form-check-label small" htmlFor="modalGenderFemale">
+                                                            Female
+                                                        </label>
+                                                    </div>
+                                                    <div className="form-check">
+                                                        <input
+                                                            className="form-check-input"
+                                                            type="radio"
+                                                            name="modal_gender"
+                                                            id="modalGenderMale"
+                                                            value="Male"
+                                                            checked={modalForm.search_gender === 'Male'}
+                                                            onChange={() => setModalForm({ ...modalForm, search_gender: 'Male' })}
+                                                        />
+                                                        <label className="form-check-label small" htmlFor="modalGenderMale">
+                                                            Male
+                                                        </label>
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </div>
+                                        )}
                                     </div>
 
                                     {/* Modal Footer Buttons */}

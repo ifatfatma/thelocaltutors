@@ -37,6 +37,164 @@ const DEGREE_LEVELS = ['UG (Undergraduate)', 'PG (Postgraduate)', 'Diploma / Cer
 const UNI_APPROVALS = ['UGC', 'AICTE', 'NAAC Accredited', 'NIRF Ranked', 'BCI', 'NMC / MCI', 'PCI', 'NBA'];
 const ENTRANCE_EXAMS = ['CUET', 'JEE Main', 'NEET', 'GATE', 'CAT / MAT', 'CLAT', 'WBJEE', 'University Own Entrance', 'Direct Merit'];
 
+const CATEGORY_META = {
+    coaching_institute: {
+        nameLabel: 'Coaching Institute Name *',
+        namePlaceholder: 'e.g. Apex IIT-JEE & NEET Academy',
+        taglinePlaceholder: 'e.g. Shaping Future Engineers & Doctors Since 2005',
+        emailPlaceholder: 'admissions@coachingacademy.in',
+        feePlaceholder: 'e.g. ₹25,000 – ₹1,20,000 / year',
+        overviewLabel: 'Coaching Institute Overview',
+        overviewPlaceholder: 'Describe your coaching pedagogy, faculty expertise, test series, doubt-clearing support, and track record...',
+        admissionPlaceholder: 'Explain batch enrollment steps, scholarship test, demo class booking, and counseling...',
+        programsTitle: '5. Coaching Batches / Courses & Fee Structure',
+        addProgramLabel: 'Add Batch / Course',
+        programBadge: 'Batch / Course',
+        programTitlePlaceholder: 'e.g. 2-Year IIT-JEE Classroom / NEET Dropper Batch',
+        programLevelPlaceholder: 'Target (e.g. Class 11–12 / Dropper)',
+        programDurationPlaceholder: 'Duration (e.g. 1 Yr / 6 Mos)',
+        programFeePlaceholder: 'Batch Fee (e.g. ₹45,000 / year)',
+        programSeatPlaceholder: 'Batch Size (e.g. 30 Students)',
+        programEligibilityPlaceholder: 'Eligibility (e.g. Class 10 Passed / Entrance Test)',
+        logoLabel: 'Institute Logo',
+        coverLabel: 'Institute / Classroom Cover Image',
+        brochureLabel: 'Course Brochure / Fee Card (PDF)',
+        addressTitle: '7. Center Address & Map Coordinates (Radius Search)',
+        streetPlaceholder: 'e.g. 2nd Floor, Park Plaza, Main Road',
+        facilities: [
+            'AC Classrooms',
+            'Smart Classrooms',
+            'Doubt Clearing Room',
+            'Library',
+            'Computer Lab',
+            'Wi-Fi Campus',
+            'CCTV Security',
+            'Scholarship Desk',
+            'Hostel',
+            'Transport / Bus',
+            'Cafeteria / Canteen',
+        ],
+    },
+    school: {
+        nameLabel: 'School Name *',
+        namePlaceholder: "e.g. St. Xavier's Collegiate School / Delhi Public School",
+        taglinePlaceholder: 'e.g. Nurturing Excellence, Discipline & Character Since 1985',
+        emailPlaceholder: 'admissions@school.edu.in',
+        feePlaceholder: 'e.g. ₹3,500 – ₹8,500 / month',
+        overviewLabel: 'School Overview & Vision',
+        overviewPlaceholder: 'Describe your school philosophy, academic excellence, co-curricular activities, sports, and student safety...',
+        admissionPlaceholder: 'Explain admission age criteria, interaction/assessment dates, and required documents (Birth Certificate, TC, etc.)...',
+        programsTitle: '5. Classes / Streams & Fee Structure',
+        addProgramLabel: 'Add Class / Stream',
+        programBadge: 'Class / Stream',
+        programTitlePlaceholder: 'e.g. Primary (Class 1–5) / Class 11–12 Science',
+        programLevelPlaceholder: 'Wing (e.g. Primary / Secondary / HS)',
+        programDurationPlaceholder: 'Session (e.g. Annual)',
+        programFeePlaceholder: 'Tuition Fee (e.g. ₹4,500 / month)',
+        programSeatPlaceholder: 'Seats / Section (e.g. 35 / Section)',
+        programEligibilityPlaceholder: 'Age / Criteria (e.g. Min Age 6 Yrs / Board %)',
+        logoLabel: 'School Crest / Logo',
+        coverLabel: 'School Campus Cover Image',
+        brochureLabel: 'School Prospectus / Admission Guide (PDF)',
+        addressTitle: '7. School Campus Address & Map Coordinates (Radius Search)',
+        streetPlaceholder: 'e.g. 30 Mother Teresa Sarani, Park Street',
+        facilities: [
+            'Smart Classrooms',
+            'Library',
+            'Science Labs',
+            'Computer Lab',
+            'Sports Complex',
+            'Transport / Bus',
+            'Medical Room',
+            'CCTV Security',
+            'Auditorium',
+            'Cafeteria / Canteen',
+            'Hostel',
+            'AC Classrooms',
+        ],
+    },
+    college: {
+        nameLabel: 'College Name *',
+        namePlaceholder: "e.g. St. Xavier's College / Heritage Institute of Technology",
+        taglinePlaceholder: 'e.g. Empowering Graduates for Global Careers',
+        emailPlaceholder: 'admissions@college.edu.in',
+        feePlaceholder: 'e.g. ₹40,000 – ₹1,80,000 / year',
+        overviewLabel: 'College Overview & Heritage',
+        overviewPlaceholder: 'Describe your college accreditation, departments, academic culture, internships, and campus life...',
+        admissionPlaceholder: 'Explain merit-based / entrance-based admission process, cut-offs, counseling rounds, and documents required...',
+        programsTitle: '5. Degree Programs & Fee Structure',
+        addProgramLabel: 'Add Degree / Program',
+        programBadge: 'Degree Program',
+        programTitlePlaceholder: 'e.g. B.Tech CSE / B.Com (Hons) / BBA / M.Sc',
+        programLevelPlaceholder: 'Level (e.g. UG / PG / Diploma)',
+        programDurationPlaceholder: 'Duration (e.g. 3 Yrs / 4 Yrs)',
+        programFeePlaceholder: 'Program Fee (e.g. ₹85,000 / year)',
+        programSeatPlaceholder: 'Seat Intake (e.g. 120 Seats)',
+        programEligibilityPlaceholder: 'Eligibility (e.g. 10+2 with 60% / WBJEE)',
+        logoLabel: 'College Logo',
+        coverLabel: 'College Campus Cover Image',
+        brochureLabel: 'College Prospectus / Brochure (PDF)',
+        addressTitle: '7. College Campus Address & Map Coordinates (Radius Search)',
+        streetPlaceholder: 'e.g. Chowbaga Road, Anandapur',
+        facilities: [
+            'Library',
+            'Computer Lab',
+            'Science Labs',
+            'Smart Classrooms',
+            'Placement Cell',
+            'Hostel',
+            'Wi-Fi Campus',
+            'Auditorium',
+            'Sports Complex',
+            'Cafeteria / Canteen',
+            'Transport / Bus',
+            'Scholarship Desk',
+            'Medical Room',
+            'CCTV Security',
+        ],
+    },
+    university: {
+        nameLabel: 'University Name *',
+        namePlaceholder: 'e.g. University of Calcutta / Jadavpur University',
+        taglinePlaceholder: 'e.g. Advancing Research, Innovation & Higher Education',
+        emailPlaceholder: 'registrar@university.edu.in',
+        feePlaceholder: 'e.g. ₹50,000 – ₹2,50,000 / year',
+        overviewLabel: 'University Overview & Research Vision',
+        overviewPlaceholder: 'Describe your university history, faculties, research centers, global collaborations, and campus ecosystem...',
+        admissionPlaceholder: 'Explain entrance exams (CUET/JEE/GATE/University test), online application, counseling, and PhD admission process...',
+        programsTitle: '5. University Programs (UG / PG / PhD) & Fee Structure',
+        addProgramLabel: 'Add Program',
+        programBadge: 'Program',
+        programTitlePlaceholder: 'e.g. B.Tech CSE / MBA / M.Sc Physics / PhD',
+        programLevelPlaceholder: 'Level (e.g. UG / PG / PhD)',
+        programDurationPlaceholder: 'Duration (e.g. 4 Yrs / 2 Yrs)',
+        programFeePlaceholder: 'Program Fee (e.g. ₹1,10,000 / year)',
+        programSeatPlaceholder: 'Seat Intake (e.g. 180 Seats)',
+        programEligibilityPlaceholder: 'Eligibility (e.g. 10+2 / Graduation / GATE)',
+        logoLabel: 'University Emblem / Logo',
+        coverLabel: 'University Campus Cover Image',
+        brochureLabel: 'University Prospectus / Brochure (PDF)',
+        addressTitle: '7. Campus Address & Map Coordinates (Radius Search)',
+        streetPlaceholder: 'e.g. 87/1, College Street, Main Administrative Campus',
+        facilities: [
+            'Library',
+            'Science Labs',
+            'Computer Lab',
+            'Smart Classrooms',
+            'Hostel',
+            'Placement Cell',
+            'Scholarship Desk',
+            'Wi-Fi Campus',
+            'Auditorium',
+            'Sports Complex',
+            'Cafeteria / Canteen',
+            'Transport / Bus',
+            'Medical Room',
+            'CCTV Security',
+        ],
+    },
+};
+
 /**
  * Shared Institution Form Component
  * Used by BOTH Institution Self-Management Dashboard AND Admin Panel Create/Edit
@@ -54,6 +212,8 @@ export default function InstitutionFormFields({
     const details = form.details || {};
     const facilities = Array.isArray(form.facilities) ? form.facilities : [];
     const programs = Array.isArray(form.programs) ? form.programs : [];
+    const meta = CATEGORY_META[form.institution_type] || CATEGORY_META.coaching_institute;
+    const activeFacilitiesList = meta.facilities || FACILITY_OPTIONS;
 
     const setDetail = (key, val) => {
         setForm((prev) => ({
@@ -132,16 +292,12 @@ export default function InstitutionFormFields({
 
                 <div className="col-md-8">
                     <label className="form-label small fw-semibold text-secondary">
-                        {form.institution_type === 'university' ? 'University Name *' : 'Institution Name *'}
+                        {meta.nameLabel}
                     </label>
                     <input
                         type="text"
                         className={`form-control ${errors.name ? 'is-invalid' : ''}`}
-                        placeholder={
-                            form.institution_type === 'university'
-                                ? 'e.g. University of Calcutta / Jadavpur University'
-                                : "e.g. Apex IIT-JEE & NEET Academy / St. Xavier's High School"
-                        }
+                        placeholder={meta.namePlaceholder}
                         value={form.name || ''}
                         onChange={(e) => setForm({ ...form, name: e.target.value })}
                         required
@@ -154,7 +310,7 @@ export default function InstitutionFormFields({
                     <input
                         type="text"
                         className="form-control"
-                        placeholder="e.g. Shaping Future Engineers & Doctors Since 2005"
+                        placeholder={meta.taglinePlaceholder}
                         value={form.tagline || ''}
                         onChange={(e) => setForm({ ...form, tagline: e.target.value })}
                     />
@@ -215,22 +371,24 @@ export default function InstitutionFormFields({
                     <label className="form-label small fw-semibold text-secondary">Official Email</label>
                     <input
                         type="email"
-                        className="form-control"
-                        placeholder="admissions@institute.edu"
+                        className={`form-control ${errors.email ? 'is-invalid' : ''}`}
+                        placeholder={meta.emailPlaceholder}
                         value={form.email || ''}
                         onChange={(e) => setForm({ ...form, email: e.target.value })}
                     />
+                    {errors.email && <div className="invalid-feedback">{errors.email}</div>}
                 </div>
 
                 <div className="col-md-3">
                     <label className="form-label small fw-semibold text-secondary">Website URL</label>
                     <input
                         type="url"
-                        className="form-control"
+                        className={`form-control ${errors.website ? 'is-invalid' : ''}`}
                         placeholder="https://www.example.edu"
                         value={form.website || ''}
                         onChange={(e) => setForm({ ...form, website: e.target.value })}
                     />
+                    {errors.website && <div className="invalid-feedback">{errors.website}</div>}
                 </div>
 
                 <div className="col-md-4">
@@ -251,7 +409,7 @@ export default function InstitutionFormFields({
                     <input
                         type="text"
                         className="form-control"
-                        placeholder="e.g. ₹25,000 – ₹1,20,000 / year"
+                        placeholder={meta.feePlaceholder}
                         value={form.fee_range || ''}
                         onChange={(e) => setForm({ ...form, fee_range: e.target.value })}
                     />
@@ -446,6 +604,39 @@ export default function InstitutionFormFields({
                                 placeholder="e.g. 20:1"
                                 value={details.student_teacher_ratio || ''}
                                 onChange={(e) => setDetail('student_teacher_ratio', e.target.value)}
+                            />
+                        </div>
+
+                        <div className="col-md-4">
+                            <label className="form-label small fw-semibold text-secondary">Affiliation No. / School Code</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                placeholder="e.g. CBSE Affiliation No. / UDISE Code"
+                                value={details.affiliation_number || ''}
+                                onChange={(e) => setDetail('affiliation_number', e.target.value)}
+                            />
+                        </div>
+
+                        <div className="col-md-4">
+                            <label className="form-label small fw-semibold text-secondary">School Timings</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                placeholder="e.g. 8:00 AM – 2:30 PM (Mon–Fri)"
+                                value={details.school_timings || ''}
+                                onChange={(e) => setDetail('school_timings', e.target.value)}
+                            />
+                        </div>
+
+                        <div className="col-md-4">
+                            <label className="form-label small fw-semibold text-secondary">Campus Area</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                placeholder="e.g. 5 Acres Campus with Playground"
+                                value={details.campus_area || ''}
+                                onChange={(e) => setDetail('campus_area', e.target.value)}
                             />
                         </div>
                     </div>
@@ -708,7 +899,7 @@ export default function InstitutionFormFields({
                 <span>3. Campus Facilities &amp; Infrastructure</span>
             </h5>
             <div className="d-flex flex-wrap gap-2 mb-4">
-                {FACILITY_OPTIONS.map((fac) => {
+                {activeFacilitiesList.map((fac) => {
                     const active = facilities.includes(fac);
                     return (
                         <button
@@ -733,11 +924,11 @@ export default function InstitutionFormFields({
             </h5>
             <div className="row g-3 mb-4">
                 <div className="col-12">
-                    <label className="form-label small fw-semibold text-secondary">Institution Overview</label>
+                    <label className="form-label small fw-semibold text-secondary">{meta.overviewLabel}</label>
                     <RichTextEditor
                         value={form.overview || ''}
                         onChange={(val) => setForm({ ...form, overview: val })}
-                        placeholder="Describe your institution's history, pedagogy, strengths, and achievements..."
+                        placeholder={meta.overviewPlaceholder}
                         minHeight="160px"
                     />
                 </div>
@@ -746,7 +937,7 @@ export default function InstitutionFormFields({
                     <RichTextEditor
                         value={form.admission_process || ''}
                         onChange={(val) => setForm({ ...form, admission_process: val })}
-                        placeholder="Explain how students can apply, entrance tests, counseling, and documents required..."
+                        placeholder={meta.admissionPlaceholder}
                         minHeight="130px"
                     />
                 </div>
@@ -756,23 +947,23 @@ export default function InstitutionFormFields({
             <div className="d-flex align-items-center justify-content-between border-bottom pb-2 mb-3 mt-4">
                 <h5 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
                     <i className="bi bi-journal-bookmark-fill text-success"></i>
-                    <span>5. Courses / Programs &amp; Fee Structure</span>
+                    <span>{meta.programsTitle}</span>
                 </h5>
                 <button type="button" onClick={addProgram} className="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
-                    <i className="bi bi-plus-lg me-1"></i>Add Program / Course
+                    <i className="bi bi-plus-lg me-1"></i>{meta.addProgramLabel}
                 </button>
             </div>
 
             {programs.length === 0 ? (
                 <div className="p-4 bg-light rounded-4 border text-center text-muted small mb-4">
-                    No programs added yet. Click <strong>"Add Program / Course"</strong> to list your courses, batches, degrees, or classes with fees.
+                    No entries added yet. Click <strong>&ldquo;{meta.addProgramLabel}&rdquo;</strong> to list your offerings and fee structure.
                 </div>
             ) : (
                 <div className="d-flex flex-column gap-3 mb-4">
                     {programs.map((prog, idx) => (
                         <div key={idx} className="p-3 bg-light rounded-4 border position-relative">
                             <div className="d-flex justify-content-between align-items-center mb-2">
-                                <span className="badge bg-primary-subtle text-primary rounded-pill">Program #{idx + 1}</span>
+                                <span className="badge bg-primary-subtle text-primary rounded-pill">{meta.programBadge} #{idx + 1}</span>
                                 <button
                                     type="button"
                                     onClick={() => removeProgram(idx)}
@@ -786,7 +977,7 @@ export default function InstitutionFormFields({
                                     <input
                                         type="text"
                                         className="form-control form-control-sm"
-                                        placeholder="Program / Course Title (e.g. B.Tech CSE / 2-Year NEET Batch)"
+                                        placeholder={meta.programTitlePlaceholder}
                                         value={prog.title || ''}
                                         onChange={(e) => updateProgram(idx, 'title', e.target.value)}
                                     />
@@ -795,7 +986,7 @@ export default function InstitutionFormFields({
                                     <input
                                         type="text"
                                         className="form-control form-control-sm"
-                                        placeholder="Level (e.g. UG / Class 11-12)"
+                                        placeholder={meta.programLevelPlaceholder}
                                         value={prog.level || ''}
                                         onChange={(e) => updateProgram(idx, 'level', e.target.value)}
                                     />
@@ -804,7 +995,7 @@ export default function InstitutionFormFields({
                                     <input
                                         type="text"
                                         className="form-control form-control-sm"
-                                        placeholder="Duration (e.g. 4 Yrs)"
+                                        placeholder={meta.programDurationPlaceholder}
                                         value={prog.duration || ''}
                                         onChange={(e) => updateProgram(idx, 'duration', e.target.value)}
                                     />
@@ -825,7 +1016,7 @@ export default function InstitutionFormFields({
                                     <input
                                         type="text"
                                         className="form-control form-control-sm"
-                                        placeholder="Fee Amount (e.g. ₹65,000 / year)"
+                                        placeholder={meta.programFeePlaceholder}
                                         value={prog.fee_amount || ''}
                                         onChange={(e) => updateProgram(idx, 'fee_amount', e.target.value)}
                                     />
@@ -834,7 +1025,7 @@ export default function InstitutionFormFields({
                                     <input
                                         type="text"
                                         className="form-control form-control-sm"
-                                        placeholder="Seat Intake (e.g. 60 Seats)"
+                                        placeholder={meta.programSeatPlaceholder}
                                         value={prog.seat_intake || ''}
                                         onChange={(e) => updateProgram(idx, 'seat_intake', e.target.value)}
                                     />
@@ -843,7 +1034,7 @@ export default function InstitutionFormFields({
                                     <input
                                         type="text"
                                         className="form-control form-control-sm"
-                                        placeholder="Eligibility (e.g. 10+2 Science 60%)"
+                                        placeholder={meta.programEligibilityPlaceholder}
                                         value={prog.eligibility || ''}
                                         onChange={(e) => updateProgram(idx, 'eligibility', e.target.value)}
                                     />
@@ -861,7 +1052,7 @@ export default function InstitutionFormFields({
             </h5>
             <div className="row g-3 mb-4">
                 <div className="col-md-4">
-                    <label className="form-label small fw-semibold text-secondary">Institution Logo</label>
+                    <label className="form-label small fw-semibold text-secondary">{meta.logoLabel}</label>
                     <input
                         type="file"
                         accept="image/*"
@@ -873,7 +1064,7 @@ export default function InstitutionFormFields({
                     )}
                 </div>
                 <div className="col-md-4">
-                    <label className="form-label small fw-semibold text-secondary">Campus Cover Image</label>
+                    <label className="form-label small fw-semibold text-secondary">{meta.coverLabel}</label>
                     <input
                         type="file"
                         accept="image/*"
@@ -885,7 +1076,7 @@ export default function InstitutionFormFields({
                     )}
                 </div>
                 <div className="col-md-4">
-                    <label className="form-label small fw-semibold text-secondary">Prospectus / Brochure (PDF)</label>
+                    <label className="form-label small fw-semibold text-secondary">{meta.brochureLabel}</label>
                     <input
                         type="file"
                         accept="application/pdf"
@@ -903,57 +1094,38 @@ export default function InstitutionFormFields({
             {/* 7. LOCATION & GOOGLE MAPS RADIUS COORDINATES */}
             <h5 className="fw-bold text-dark border-bottom pb-2 mb-3 mt-4 d-flex align-items-center gap-2">
                 <i className="bi bi-geo-alt-fill text-danger"></i>
-                <span>7. Campus Address &amp; Map Coordinates (Radius Search)</span>
+                <span>{meta.addressTitle}</span>
             </h5>
             <div className="p-3 p-md-4 bg-light rounded-4 border mb-4">
-                {form.institution_type === 'university' ? (
-                    <>
-                        <div className="mb-3">
-                            <label className="form-label small fw-semibold text-secondary">
-                                Campus Street Address
-                            </label>
-                            <input
-                                type="text"
-                                className={`form-control ${errors.address ? 'is-invalid' : ''}`}
-                                placeholder="e.g. 87/1, College Street, Main Administrative Campus"
-                                value={form.address || ''}
-                                onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
-                            />
-                            {errors.address && <div className="invalid-feedback">{errors.address}</div>}
-                        </div>
-
-                        <IndiaLocationSelector
-                            stateValue={form.state || ''}
-                            cityValue={form.city || ''}
-                            areaValue={form.area || ''}
-                            pincodeValue={form.pincode || ''}
-                            onStateChange={(st) => setForm((prev) => ({ ...prev, state: st, city: '' }))}
-                            onCityChange={(ct) => setForm((prev) => ({ ...prev, city: ct, district: ct }))}
-                            onAreaChange={(ar) => setForm((prev) => ({ ...prev, area: ar }))}
-                            onPincodeChange={(pin) => setForm((prev) => ({ ...prev, pincode: pin }))}
-                            stateLabel="State / Union Territory"
-                            cityLabel="City / District"
-                            areaLabel="Area / Locality"
-                            pincodeLabel="PIN Code (6 digits)"
-                        />
-                        {errors.pincode && <div className="text-danger small mt-1">{errors.pincode}</div>}
-                    </>
-                ) : (
-                    <IndiaLocationSelector
-                        stateValue={form.state || ''}
-                        cityValue={form.city || ''}
-                        areaValue={form.address || ''}
-                        pincodeValue={form.pincode || ''}
-                        onStateChange={(st) => setForm((prev) => ({ ...prev, state: st, city: '' }))}
-                        onCityChange={(ct) => setForm((prev) => ({ ...prev, city: ct }))}
-                        onAreaChange={(ar) => setForm((prev) => ({ ...prev, address: ar, area: ar }))}
-                        onPincodeChange={(pin) => setForm((prev) => ({ ...prev, pincode: pin }))}
-                        stateLabel="State / Union Territory"
-                        cityLabel="City / District"
-                        areaLabel="Full Campus Street Address / Area"
-                        pincodeLabel="PIN Code (6 digits)"
+                <div className="mb-3">
+                    <label className="form-label small fw-semibold text-secondary">
+                        Street / Campus Address
+                    </label>
+                    <input
+                        type="text"
+                        className={`form-control ${errors.address ? 'is-invalid' : ''}`}
+                        placeholder={meta.streetPlaceholder}
+                        value={form.address || ''}
+                        onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
                     />
-                )}
+                    {errors.address && <div className="invalid-feedback">{errors.address}</div>}
+                </div>
+
+                <IndiaLocationSelector
+                    stateValue={form.state || ''}
+                    cityValue={form.city || ''}
+                    areaValue={form.area || ''}
+                    pincodeValue={form.pincode || ''}
+                    onStateChange={(st) => setForm((prev) => ({ ...prev, state: st, city: '' }))}
+                    onCityChange={(ct) => setForm((prev) => ({ ...prev, city: ct, district: ct }))}
+                    onAreaChange={(ar) => setForm((prev) => ({ ...prev, area: ar }))}
+                    onPincodeChange={(pin) => setForm((prev) => ({ ...prev, pincode: pin }))}
+                    stateLabel="State / Union Territory"
+                    cityLabel="City / District"
+                    areaLabel="Area / Locality"
+                    pincodeLabel="PIN Code (6 digits)"
+                />
+                {errors.pincode && <div className="text-danger small mt-1">{errors.pincode}</div>}
 
                 <div className="mt-4 pt-3 border-top">
                     <MapLocationPicker

@@ -1085,7 +1085,42 @@ class FrontController extends Controller
                 ]);
             }
 
-            $baseTeacherQuery = function () use ($request, $area, $pincode, $keyword) {
+            // Resolve Tutor Gender filter (accepts `gender` or `search_gender`, auto-applying student's saved preference if omitted)
+            $hasExplicitGender = $request->has('gender') || $request->has('search_gender');
+            $rawGenderInput = $request->has('gender')
+                ? $request->input('gender')
+                : $request->input('search_gender');
+            $normGenderInput = strtolower(trim((string)($rawGenderInput ?? '')));
+
+            $effectiveGender = '';
+            $genderFromProfile = false;
+
+            if ($hasExplicitGender) {
+                if ($normGenderInput === 'male') {
+                    $effectiveGender = 'Male';
+                } elseif ($normGenderInput === 'female') {
+                    $effectiveGender = 'Female';
+                } else {
+                    // Explicit 'any' or empty string -> no gender filter
+                    $effectiveGender = '';
+                }
+            } elseif (Auth::check()) {
+                $roleFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags(Auth::user());
+                if ($roleFlags['is_student'] && Schema::hasTable('student_profiles')) {
+                    $savedPref = \App\Models\StudentProfile::where('user_id', Auth::id())
+                        ->value('preferred_tutor_gender');
+                    $normPref = strtolower(trim((string)($savedPref ?? '')));
+                    if ($normPref === 'male') {
+                        $effectiveGender = 'Male';
+                        $genderFromProfile = true;
+                    } elseif ($normPref === 'female') {
+                        $effectiveGender = 'Female';
+                        $genderFromProfile = true;
+                    }
+                }
+            }
+
+            $baseTeacherQuery = function () use ($request, $area, $pincode, $keyword, $effectiveGender) {
                 $query = User::select(
                     'users.*',
                     'teachers.id as tid',
@@ -1223,8 +1258,8 @@ class FrontController extends Controller
                         }
                     }
                 }
-                if (!empty($request->search_gender)) {
-                    $query->where('teachers.gender', $request->search_gender);
+                if ($effectiveGender !== '') {
+                    $query->whereRaw('LOWER(TRIM(teachers.gender)) = ?', [strtolower($effectiveGender)]);
                 }
 
                 return $query;
@@ -1367,7 +1402,9 @@ class FrontController extends Controller
                 'search_city' => $request->search_city ?? '0',
                 'search_board' => $request->search_board ?? '0',
                 'search_subject' => $request->search_subject ?? '0',
-                'search_gender' => $request->search_gender ?? '',
+                'search_gender' => $effectiveGender,
+                'gender' => $effectiveGender !== '' ? strtolower($effectiveGender) : 'any',
+                'gender_from_profile' => $genderFromProfile,
                 'search_radius' => $radius,
                 'radius_km' => $radius,
                 'keyword' => $keyword,
