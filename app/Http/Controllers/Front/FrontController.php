@@ -90,6 +90,9 @@ class FrontController extends Controller
         $boards = $teacher?->board_names ?: '';
         $teachingMode = $teacher?->teaching_mode_name ?: '';
         $timings = ($teacher?->timings ?: null) ?? ($teacherUser?->teachermore?->timings ?? '');
+        $hourlyRate = $teacher?->hourly_rate ?? $teacherUser?->teachermore?->hourly_rate ?? null;
+        $isFlyingTutor = (bool)($teacher?->is_flying_tutor ?? $teacherUser?->teachermore?->is_flying_tutor ?? false);
+        $preferredAreas = ($teacher?->preferred_areas ?: null) ?? ($teacherUser?->teachermore?->preferred_areas ?? null);
         $description = ($teacher?->description ?: null) ?? ($teacherUser?->teachermore?->description ?? '');
 
         // Compute real review rating & count
@@ -123,6 +126,9 @@ class FrontController extends Controller
             'teaching_mode' => $teachingMode,
             'teaching_mode_name' => $teachingMode,
             'timings' => $timings,
+            'hourly_rate' => $hourlyRate !== null ? (float)$hourlyRate : null,
+            'is_flying_tutor' => $isFlyingTutor,
+            'preferred_areas' => $preferredAreas,
             'description' => $description,
             'rating' => $realRating,
             'review_count' => $reviewCount,
@@ -358,6 +364,9 @@ class FrontController extends Controller
                 'teachers.subjects',
                 'teachers.experience',
                 'teachers.timings',
+                'teachers.hourly_rate',
+                'teachers.is_flying_tutor',
+                'teachers.preferred_areas',
                 'teachers.teaching_mode',
                 'teachers.address',
                 'teachers.latitude',
@@ -1096,6 +1105,9 @@ class FrontController extends Controller
                     'teachers.experience',
                     'teachers.teaching_mode',
                     'teachers.timings',
+                    'teachers.hourly_rate',
+                    'teachers.is_flying_tutor',
+                    'teachers.preferred_areas',
                     'teachers.address',
                     'teachers.latitude',
                     'teachers.longitude'
@@ -1124,7 +1136,8 @@ class FrontController extends Controller
                           ->orWhere('teachers.post_office', 'LIKE', "%{$area}%")
                           ->orWhere('teachers.police_station', 'LIKE', "%{$area}%")
                           ->orWhere('teachers.city', 'LIKE', "%{$area}%")
-                          ->orWhere('teachers.pincode', 'LIKE', "%{$area}%");
+                          ->orWhere('teachers.pincode', 'LIKE', "%{$area}%")
+                          ->orWhere('teachers.preferred_areas', 'LIKE', "%{$area}%");
                     });
                 }
 
@@ -1149,7 +1162,8 @@ class FrontController extends Controller
                           ->orWhere('teachers.state', 'LIKE', "%{$keyword}%")
                           ->orWhere('teachers.post_office', 'LIKE', "%{$keyword}%")
                           ->orWhere('teachers.block', 'LIKE', "%{$keyword}%")
-                          ->orWhere('teachers.street', 'LIKE', "%{$keyword}%");
+                          ->orWhere('teachers.street', 'LIKE', "%{$keyword}%")
+                          ->orWhere('teachers.preferred_areas', 'LIKE', "%{$keyword}%");
                         foreach ($matchingSubjectIds as $subId) {
                             $q->orWhereRaw('FIND_IN_SET(?, teachers.subjects)', [$subId]);
                         }
@@ -1389,6 +1403,12 @@ class FrontController extends Controller
                 'teachers.city',
                 'teachers.board',
                 'teachers.subjects',
+                'teachers.experience',
+                'teachers.teaching_mode',
+                'teachers.timings',
+                'teachers.hourly_rate',
+                'teachers.is_flying_tutor',
+                'teachers.preferred_areas',
                 'teachers.latitude',
                 'teachers.longitude')
                 ->leftJoin('teachers','users.id','=','teachers.user_id')
@@ -2097,7 +2117,8 @@ class FrontController extends Controller
                     $sub->where('users.name', 'LIKE', "%{$q}%")
                         ->orWhere('teachers.description', 'LIKE', "%{$q}%")
                         ->orWhere('teachers.city', 'LIKE', "%{$q}%")
-                        ->orWhere('teachers.address', 'LIKE', "%{$q}%");
+                        ->orWhere('teachers.address', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.preferred_areas', 'LIKE', "%{$q}%");
                     foreach ($matchingSubjectIds as $subId) {
                         $sub->orWhereRaw('FIND_IN_SET(?, teachers.subjects)', [$subId]);
                     }
@@ -2314,7 +2335,8 @@ class FrontController extends Controller
                         ->orWhere('teachers.address', 'LIKE', "%{$q}%")
                         ->orWhere('teachers.city', 'LIKE', "%{$q}%")
                         ->orWhere('teachers.district', 'LIKE', "%{$q}%")
-                        ->orWhere('teachers.state', 'LIKE', "%{$q}%");
+                        ->orWhere('teachers.state', 'LIKE', "%{$q}%")
+                        ->orWhere('teachers.preferred_areas', 'LIKE', "%{$q}%");
                     if (!empty($matchingLocationIds)) {
                         $sub->orWhereIn('teachers.city', $matchingLocationIds)
                             ->orWhereIn('teachers.district', $matchingLocationIds)

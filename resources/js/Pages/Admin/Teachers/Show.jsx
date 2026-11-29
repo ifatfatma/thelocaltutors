@@ -58,6 +58,28 @@ export default function Show({ teacher }) {
                                     <td>{more.experience ? `${more.experience} Years` : '--'}</td>
                                 </tr>
                                 <tr>
+                                    <th className="table-light">Hourly Tuition Fee</th>
+                                    <td>
+                                        {more.hourly_rate !== null && more.hourly_rate !== undefined && Number(more.hourly_rate) > 0
+                                            ? `₹${Number(more.hourly_rate).toLocaleString('en-IN')} / hr`
+                                            : '--'}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th className="table-light">Flying / Home-Visit Tutor</th>
+                                    <td>
+                                        {more.is_flying_tutor ? (
+                                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                                Yes (Flying Tutor)
+                                            </span>
+                                        ) : 'No'}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th className="table-light">Preferred Teaching Areas</th>
+                                    <td>{more.preferred_areas || '--'}</td>
+                                </tr>
+                                <tr>
                                     <th className="table-light">Qualification</th>
                                     <td>{more.qualification || '--'}</td>
                                 </tr>

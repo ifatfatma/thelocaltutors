@@ -73,15 +73,40 @@ class TeacherController extends Controller
      * Store a newly created resource in storage.
      */
 
+    private function normalizePreferredAreas($raw): ?string
+    {
+        $items = is_array($raw) ? $raw : explode(',', (string)$raw);
+        $clean = [];
+        $seen = [];
+        foreach ($items as $item) {
+            $trimmed = trim((string)$item);
+            if ($trimmed === '') {
+                continue;
+            }
+            $key = mb_strtolower($trimmed);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $clean[] = $trimmed;
+        }
+
+        return !empty($clean) ? implode(', ', $clean) : null;
+    }
+
     public function store(StoreTeacherRequest $request): RedirectResponse
     {
-        $userData = $request->all();
+        $userData = $request->except(['hourly_rate', 'is_flying_tutor', 'preferred_areas']);
         $userData['type'] = 'teacher';
         $userData['is_active'] = $request->input('is_active', 1);
         $user = User::create($userData);
 
         // Ensure teacher details record is created immediately so the teacher appears in search and showcase
-        Teacher::firstOrCreate(['user_id' => $user->id]);
+        $teacherProfile = Teacher::firstOrNew(['user_id' => $user->id]);
+        $teacherProfile->hourly_rate = $request->filled('hourly_rate') ? round((float)$request->hourly_rate, 2) : null;
+        $teacherProfile->is_flying_tutor = filter_var($request->input('is_flying_tutor', false), FILTER_VALIDATE_BOOLEAN);
+        $teacherProfile->preferred_areas = $this->normalizePreferredAreas($request->input('preferred_areas', ''));
+        $teacherProfile->save();
 
         if(!empty($request->file('image'))){
         $image = Image::read($request->file('image'));
@@ -123,6 +148,7 @@ class TeacherController extends Controller
      */
     public function edit(User $teacher)
     {
+        $teacher->load('teachermore');
         return Inertia::render('Admin/Teachers/Edit', [
             'teacher' => $teacher
         ]);
@@ -156,10 +182,20 @@ class TeacherController extends Controller
      */
     public function update(UpdateTeacherRequest $request, User $teacher) :RedirectResponse
     {
-        $updateData = $request->filled('password')
-            ? $request->all()
-            : $request->except('password');
+        $exceptFields = ['hourly_rate', 'is_flying_tutor', 'preferred_areas'];
+        if (!$request->filled('password')) {
+            $exceptFields[] = 'password';
+        }
+        $updateData = $request->except($exceptFields);
         $teacher->update($updateData);
+
+        if ($request->hasAny(['hourly_rate', 'is_flying_tutor', 'preferred_areas'])) {
+            $teacherProfile = Teacher::firstOrNew(['user_id' => $teacher->id]);
+            $teacherProfile->hourly_rate = $request->filled('hourly_rate') ? round((float)$request->hourly_rate, 2) : null;
+            $teacherProfile->is_flying_tutor = filter_var($request->input('is_flying_tutor', false), FILTER_VALIDATE_BOOLEAN);
+            $teacherProfile->preferred_areas = $this->normalizePreferredAreas($request->input('preferred_areas', ''));
+            $teacherProfile->save();
+        }
 
            if(!empty($request->file('image'))){
             //unlink old image
@@ -199,6 +235,12 @@ class TeacherController extends Controller
 
     public function updatemore(Request $request,$id)
     {
+        $request->validate([
+            'hourly_rate'     => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
+            'is_flying_tutor' => ['nullable', 'boolean'],
+            'preferred_areas' => ['nullable', 'string', 'max:1000'],
+        ]);
+
         $user                = Teacher::firstOrNew(['user_id' => $id]);
         $user->gender        = $request->gender ?? 'Male';
         $user->user_id       = $id ?? 0;
@@ -216,6 +258,9 @@ class TeacherController extends Controller
         $user->subjects      = is_array($request->subjects) ? implode(',', $request->subjects) : ($request->subjects ?? null);
         $user->days          = is_array($request->days) ? implode(',', $request->days) : ($request->days ?? null);
         $user->timings       = $request->timings ?? '';
+        $user->hourly_rate     = $request->filled('hourly_rate') ? round((float)$request->hourly_rate, 2) : null;
+        $user->is_flying_tutor = filter_var($request->input('is_flying_tutor', false), FILTER_VALIDATE_BOOLEAN);
+        $user->preferred_areas = $this->normalizePreferredAreas($request->input('preferred_areas', ''));
         $user->street        = $request->street ?? '';
         $user->block         = $request->block ?? '';
         $user->post_office   = $request->post_office ?? '';

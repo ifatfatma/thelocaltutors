@@ -26,8 +26,11 @@ class StoreTeacherRequest extends FormRequest
             'email'    => 'required|email|unique:users,email|string|max:192',
             'mobile'   => 'required|numeric|unique:users,mobile',
             'username' => 'required|unique:users,username',
-            'password' => 'required',
-            'image'    => 'required|image|mimes:jpg,jpeg,png,webp'
+            'password'        => 'required',
+            'image'           => 'required|image|mimes:jpg,jpeg,png,webp',
+            'hourly_rate'     => 'nullable|numeric|min:0|max:999999.99',
+            'is_flying_tutor' => 'nullable|boolean',
+            'preferred_areas' => 'nullable|string|max:1000',
         ];
     }
 }

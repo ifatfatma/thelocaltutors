@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, usePage, router } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import IndiaLocationSelector from '../../Components/IndiaLocationSelector';
+import PreferredAreasInput from '../../Components/PreferredAreasInput';
 import MapLocationPicker from '../../components/MapLocationPicker';
 import RichTextEditor from '../../components/RichTextEditor';
 import axios from 'axios';
@@ -45,6 +46,11 @@ export default function EditProfile({
         latitude: teacherdetails?.latitude || '',
         longitude: teacherdetails?.longitude || '',
         timings: teacherdetails?.timings || '',
+        hourly_rate: teacherdetails?.hourly_rate !== null && teacherdetails?.hourly_rate !== undefined && teacherdetails?.hourly_rate !== ''
+            ? String(Number(teacherdetails.hourly_rate))
+            : '',
+        is_flying_tutor: Boolean(teacherdetails?.is_flying_tutor),
+        preferred_areas: teacherdetails?.preferred_areas || '',
         qualification: teacherdetails?.qualification
             ? (Array.isArray(teacherdetails.qualification) ? teacherdetails.qualification : teacherdetails.qualification.split(',').map(s => s.trim()))
             : [],
@@ -385,6 +391,8 @@ export default function EditProfile({
         Object.keys(submissionData).forEach((k) => {
             if (Array.isArray(submissionData[k])) {
                 submissionData[k].forEach((val) => formData.append(`${k}[]`, val));
+            } else if (typeof submissionData[k] === 'boolean') {
+                formData.append(k, submissionData[k] ? '1' : '0');
             } else {
                 formData.append(k, submissionData[k] ?? '');
             }
@@ -927,6 +935,61 @@ export default function EditProfile({
                                         />
                                     </div>
 
+                                    {/* Hourly Tuition Fee */}
+                                    <div className="col-md-6">
+                                        <label className="form-label small fw-semibold text-secondary">
+                                            Hourly Tuition Fee (₹ / hour)
+                                        </label>
+                                        <div className="input-group">
+                                            <span className="input-group-text bg-light fw-bold text-dark">₹</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                max="999999"
+                                                step="any"
+                                                className={`form-control ${fieldErrors.hourly_rate ? 'is-invalid' : ''}`}
+                                                placeholder="e.g. 300"
+                                                value={form.hourly_rate}
+                                                onChange={(e) => {
+                                                    setForm({ ...form, hourly_rate: e.target.value });
+                                                    if (fieldErrors.hourly_rate) {
+                                                        setFieldErrors((prev) => ({ ...prev, hourly_rate: undefined }));
+                                                    }
+                                                }}
+                                            />
+                                            <span className="input-group-text bg-light text-secondary fw-semibold">/ hr</span>
+                                        </div>
+                                        <div className="form-text small text-muted">
+                                            Displayed on your public tutor card and profile (e.g., ₹300 / hr). Leave blank if negotiable.
+                                        </div>
+                                        {fieldErrors.hourly_rate && (
+                                            <div className="invalid-feedback d-block">{fieldErrors.hourly_rate[0]}</div>
+                                        )}
+                                    </div>
+
+                                    {/* Flying Tutor Toggle */}
+                                    <div className="col-md-6 d-flex align-items-center">
+                                        <div className="p-3 rounded-3 border bg-light w-100">
+                                            <div className="form-check form-switch mb-1">
+                                                <input
+                                                    className="form-check-input"
+                                                    type="checkbox"
+                                                    role="switch"
+                                                    id="editProfileFlyingTutor"
+                                                    checked={Boolean(form.is_flying_tutor)}
+                                                    onChange={(e) => setForm({ ...form, is_flying_tutor: e.target.checked })}
+                                                />
+                                                <label className="form-check-label fw-semibold text-dark" htmlFor="editProfileFlyingTutor">
+                                                    <i className="bi bi-send-fill text-primary me-1"></i>
+                                                    Available as Flying / Home-Visit Tutor
+                                                </label>
+                                            </div>
+                                            <div className="small text-muted">
+                                                Enable this if you travel to students&apos; homes for in-person tuition.
+                                            </div>
+                                        </div>
+                                    </div>
+
                                     {/* Teaching Mode */}
                                     <div className="col-12">
                                         <label className="form-label small fw-semibold text-secondary d-block">
@@ -978,6 +1041,37 @@ export default function EditProfile({
                                             )}
                                         </div>
                                     </div>
+
+                                    {/* Preferred Teaching Areas / Localities (shown when Flying Tutor or Offline/Both mode is selected) */}
+                                    {(form.is_flying_tutor ||
+                                        (form.teaching_mode || []).some((selectedVal) => {
+                                            const strVal = String(selectedVal).toLowerCase();
+                                            if (/offline|home|both|doorstep/.test(strVal)) return true;
+                                            const matchedMode = (modes || []).find((m) => String(m.id) === String(selectedVal));
+                                            return matchedMode ? /offline|home|both|doorstep/i.test(String(matchedMode.name || '')) : false;
+                                        })) && (
+                                        <div className="col-12">
+                                            <div className="p-3 rounded-3 border bg-light-subtle">
+                                                <label className="form-label small fw-semibold text-dark d-flex align-items-center gap-2">
+                                                    <i className="bi bi-geo-alt-fill text-primary"></i>
+                                                    <span>Preferred Teaching Areas / Localities</span>
+                                                    {form.is_flying_tutor && (
+                                                        <span className="badge bg-primary-subtle text-primary rounded-pill">Flying Tutor</span>
+                                                    )}
+                                                </label>
+                                                <PreferredAreasInput
+                                                    value={form.preferred_areas}
+                                                    onChange={(val) => {
+                                                        setForm((prev) => ({ ...prev, preferred_areas: val }));
+                                                        if (fieldErrors.preferred_areas) {
+                                                            setFieldErrors((prev) => ({ ...prev, preferred_areas: undefined }));
+                                                        }
+                                                    }}
+                                                    error={fieldErrors.preferred_areas}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
 
                                     {/* Qualifications */}
                                     <div className="col-12">

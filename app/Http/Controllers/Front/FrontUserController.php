@@ -192,6 +192,17 @@ class FrontUserController extends Controller
             ]);
         }
 
+        if (strtolower((string)$teacherbasic->type) === 'teacher') {
+            $request->validate([
+                'hourly_rate'     => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
+                'is_flying_tutor' => ['nullable', 'boolean'],
+                'preferred_areas' => ['nullable', 'string', 'max:1000'],
+            ], [
+                'hourly_rate.numeric' => 'Hourly tuition fee must be a valid number.',
+                'hourly_rate.min'     => 'Hourly tuition fee cannot be negative.',
+            ]);
+        }
+
         $newEmail = strtolower(trim((string)($request->email ?? $teacherbasic->email)));
         $currentEmail = strtolower(trim((string)$teacherbasic->email));
         $emailChanged = ($newEmail !== $currentEmail);
@@ -342,7 +353,28 @@ class FrontUserController extends Controller
             $teacher->board         = !empty($request->board) ? (is_array($request->board) ? implode(',', $request->board) : $request->board) : null;
             $teacher->subjects      = !empty($request->subjects) ? (is_array($request->subjects) ? implode(',', $request->subjects) : $request->subjects) : null;
             $teacher->days          = !empty($request->days) ? (is_array($request->days) ? implode(',', $request->days) : $request->days) : null;
-            $teacher->timings       = $request->timings ?? '';
+            $teacher->timings         = $request->timings ?? '';
+            $teacher->hourly_rate     = $request->filled('hourly_rate') ? round((float)$request->hourly_rate, 2) : null;
+            $teacher->is_flying_tutor = filter_var($request->input('is_flying_tutor', false), FILTER_VALIDATE_BOOLEAN);
+            $rawPreferredAreas        = $request->input('preferred_areas', '');
+            $areaItems                = is_array($rawPreferredAreas)
+                ? $rawPreferredAreas
+                : explode(',', (string)$rawPreferredAreas);
+            $cleanAreas               = [];
+            $seenAreas                = [];
+            foreach ($areaItems as $areaItem) {
+                $trimmed = trim((string)$areaItem);
+                if ($trimmed === '') {
+                    continue;
+                }
+                $key = mb_strtolower($trimmed);
+                if (isset($seenAreas[$key])) {
+                    continue;
+                }
+                $seenAreas[$key] = true;
+                $cleanAreas[] = $trimmed;
+            }
+            $teacher->preferred_areas = !empty($cleanAreas) ? implode(', ', $cleanAreas) : null;
             $teacher->street        = $request->street ? trim((string)$request->street) : $cleanArea;
             $teacher->block         = $request->block ? trim((string)$request->block) : $cleanArea;
             $teacher->post_office   = $request->post_office ?? '';
