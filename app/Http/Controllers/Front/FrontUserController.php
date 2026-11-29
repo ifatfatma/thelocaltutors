@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Front;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\CustomData;
+use App\Models\Institution;
 use App\Models\StudentProfile;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\InstitutionService;
 use Auth;
 use Intervention\Image\Laravel\Facades\Image;
 use File;
@@ -19,6 +21,47 @@ use App\Services\OtpService;
 
 class FrontUserController extends Controller
 {
+    /**
+     * Load the institution record for an institution-role user, auto-initializing
+     * a draft University row if the user is a University user without one yet.
+     */
+    private function resolveInstitutionForUser(User $user, bool $autoCreateUniversity = false): ?Institution
+    {
+        $institution = Institution::where('user_id', $user->id)
+            ->with(['programs', 'galleries'])
+            ->first();
+
+        if ($institution) {
+            return $institution;
+        }
+
+        $rawType = strtolower(trim((string)($user->type ?? '')));
+        if ($autoCreateUniversity && $rawType === 'university') {
+            $name = trim((string)$user->name) ?: 'My University';
+            $baseSlug = Str::slug($name) ?: 'university';
+            $slug = $baseSlug . '-' . $user->id;
+            $counter = 1;
+            while (Institution::withTrashed()->where('slug', $slug)->exists()) {
+                $slug = $baseSlug . '-' . $user->id . '-' . $counter++;
+            }
+
+            $institution = Institution::create([
+                'user_id'             => $user->id,
+                'institution_type'    => 'university',
+                'name'                => $name,
+                'slug'                => $slug,
+                'email'               => $user->email ?: null,
+                'phone'               => $user->mobile ?: null,
+                'verification_status' => 'pending',
+                'is_active'           => true,
+            ]);
+            $institution->load(['programs', 'galleries']);
+            return $institution;
+        }
+
+        return null;
+    }
+
     //edit profile for user
     public function editprofile(){
         
@@ -26,8 +69,14 @@ class FrontUserController extends Controller
         $roleFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($userdetails);
         $isTeacher = $roleFlags['is_teacher'];
         $isStudent = $roleFlags['is_student'];
+        $isInstitution = $roleFlags['is_institution'];
         $teacherdetails = $isTeacher ? Teacher::where('user_id', Auth::user()->id)->first() : null;
         $studentprofile = $isStudent ? StudentProfile::where('user_id', Auth::user()->id)->first() : null;
+        $institutiondetails = $isInstitution ? $this->resolveInstitutionForUser($userdetails, true) : null;
+        $institutionType = $institutiondetails?->institution_type
+            ?? ($isInstitution && array_key_exists(strtolower((string)$userdetails->type), Institution::TYPES)
+                ? strtolower((string)$userdetails->type)
+                : null);
         $addressIncomplete = \App\Http\Middleware\EnsureAddressIsComplete::requiresAddressCompletion($userdetails);
         $resolvedAddress = \App\Http\Middleware\EnsureAddressIsComplete::resolveAddressFields($userdetails);
         $states = CustomData::where('key_name','state')->where('parent_id',0)->orderBy('name','asc')->get();
@@ -38,7 +87,7 @@ class FrontUserController extends Controller
         $days = CustomData::where('key_name','days')->orderBy('name','asc')->get();
 
         return Inertia::render('Dashboard/EditProfile', compact(
-            'userdetails','teacherdetails','studentprofile','addressIncomplete','resolvedAddress','states','boards','subjects','qualifications','modes','days'
+            'userdetails','teacherdetails','studentprofile','institutiondetails','institutionType','addressIncomplete','resolvedAddress','states','boards','subjects','qualifications','modes','days'
         ));
     }
 
@@ -226,6 +275,35 @@ class FrontUserController extends Controller
                 'date_of_birth.before_or_equal' => 'Date of birth cannot be in the future.',
                 'hourly_budget.numeric'         => 'Hourly budget must be a valid number.',
                 'hourly_budget.min'             => 'Hourly budget cannot be negative.',
+            ]);
+        }
+
+        $existingInstitution = $roleFlags['is_institution']
+            ? $this->resolveInstitutionForUser($teacherbasic, true)
+            : null;
+        $isUniversity = $roleFlags['is_institution'] && (
+            ($existingInstitution && $existingInstitution->institution_type === 'university')
+            || strtolower(trim((string)$teacherbasic->type)) === 'university'
+        );
+
+        if ($isUniversity) {
+            $request->validate([
+                'name'                  => ['required', 'string', 'max:255'],
+                'inst_name'             => ['required', 'string', 'max:255'],
+                'inst_email'            => ['nullable', 'email', 'max:191'],
+                'inst_phone'            => ['nullable', 'string', 'max:40'],
+                'inst_whatsapp'         => ['nullable', 'string', 'max:40'],
+                'inst_website'          => ['nullable', 'string', 'max:255'],
+                'inst_established_year' => ['nullable', 'integer', 'min:1800', 'max:' . date('Y')],
+                'inst_admission_status' => ['nullable', 'in:open,closed,upcoming'],
+                'inst_pincode'          => ['nullable', 'regex:/^\d{6}$/'],
+                'logo'                  => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+                'cover_image'           => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+                'brochure_pdf'          => ['nullable', 'mimes:pdf', 'max:10240'],
+            ], [
+                'inst_name.required'    => 'Please enter the University Name.',
+                'inst_email.email'      => 'Please enter a valid official university email address.',
+                'inst_pincode.regex'    => 'Please enter a valid 6-digit Indian PIN code.',
             ]);
         }
 
@@ -470,6 +548,50 @@ class FrontUserController extends Controller
             );
         }
 
+        // Strictly update University Institution profile ONLY for University accounts
+        $savedInstitution = null;
+        if ($isUniversity) {
+            $institution = $existingInstitution ?? $this->resolveInstitutionForUser($teacherbasic, true);
+            if ($institution) {
+                $instPayload = [
+                    'institution_type'  => 'university',
+                    'name'              => trim((string)$request->input('inst_name', $institution->name ?: $teacherbasic->name)),
+                    'tagline'           => $request->input('inst_tagline', ''),
+                    'established_year'  => $request->input('inst_established_year', ''),
+                    'ownership_type'    => $request->input('inst_ownership_type', ''),
+                    'phone'             => $request->input('inst_phone', ''),
+                    'whatsapp'          => $request->input('inst_whatsapp', ''),
+                    'email'             => $request->input('inst_email', ''),
+                    'website'           => $request->input('inst_website', ''),
+                    'admission_status'  => $request->input('inst_admission_status', 'open'),
+                    'admission_process' => $request->input('inst_admission_process', ''),
+                    'fee_range'         => $request->input('inst_fee_range', ''),
+                    'overview'          => $request->input('inst_overview', ''),
+                    'address'           => $request->input('inst_address', ''),
+                    'area'              => $request->input('inst_area', ''),
+                    'city'              => $request->input('inst_city', ''),
+                    'district'          => $request->input('inst_district', ''),
+                    'state'             => $request->input('inst_state', ''),
+                    'pincode'           => $request->input('inst_pincode', ''),
+                    'latitude'          => $request->input('inst_latitude', ''),
+                    'longitude'         => $request->input('inst_longitude', ''),
+                    'facilities'        => $request->input('inst_facilities', '[]'),
+                    'details'           => $request->input('inst_details', '{}'),
+                    'programs'          => $request->input('inst_programs', '[]'),
+                ];
+
+                $instFiles = [];
+                foreach (['logo', 'cover_image', 'brochure_pdf'] as $fileKey) {
+                    if ($request->hasFile($fileKey)) {
+                        $instFiles[$fileKey] = $request->file($fileKey);
+                    }
+                }
+
+                $instRequest = Request::create('/EditProfilePost', 'POST', $instPayload, [], $instFiles);
+                $savedInstitution = InstitutionService::saveInstitution($institution, $instRequest, false);
+            }
+        }
+
         $redirectUrl = ($wasIncomplete && \App\Http\Middleware\EnsureAddressIsComplete::isAddressComplete($teacherbasic))
             ? '/dashboard'
             : null;
@@ -477,11 +599,14 @@ class FrontUserController extends Controller
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'status'           => 200,
-                'message'          => $redirectUrl
-                    ? 'Profile & full address saved! Redirecting you to your Dashboard...'
-                    : 'Information Updated Successfully',
+                'message'          => $isUniversity
+                    ? 'University profile updated successfully!'
+                    : ($redirectUrl
+                        ? 'Profile & full address saved! Redirecting you to your Dashboard...'
+                        : 'Information Updated Successfully'),
                 'image'            => $teacherbasic->image,
                 'user'             => $teacherbasic,
+                'institution'      => $savedInstitution,
                 'address_complete' => \App\Http\Middleware\EnsureAddressIsComplete::isAddressComplete($teacherbasic),
                 'redirect_url'     => $redirectUrl,
             ]);

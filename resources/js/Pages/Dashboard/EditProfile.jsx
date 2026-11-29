@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, usePage, router } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import IndiaLocationSelector from '../../Components/IndiaLocationSelector';
+import InstitutionFormFields from '../../Components/InstitutionFormFields';
 import PreferredAreasInput from '../../Components/PreferredAreasInput';
 import MapLocationPicker from '../../components/MapLocationPicker';
 import RichTextEditor from '../../components/RichTextEditor';
@@ -11,6 +12,8 @@ export default function EditProfile({
     userdetails = {},
     teacherdetails = {},
     studentprofile = {},
+    institutiondetails = null,
+    institutionType = null,
     addressIncomplete = false,
     resolvedAddress = {},
     states = [],
@@ -28,6 +31,15 @@ export default function EditProfile({
         auth?.user?.is_admin || (auth?.user?.type || '').toLowerCase() === 'admin'
     );
     const isInstitution = Boolean(auth?.user?.is_institution);
+    const resolvedInstitutionType = String(
+        institutionType ||
+        institutiondetails?.institution_type ||
+        auth?.user?.institution_type ||
+        ((['coaching_institute', 'school', 'college', 'university'].includes((auth?.user?.type || '').toLowerCase()))
+            ? auth.user.type
+            : '')
+    ).toLowerCase();
+    const isUniversity = Boolean(isInstitution && resolvedInstitutionType === 'university');
     const isStudent = Boolean(
         !isTeacher && !isAdmin && !isInstitution &&
         (auth?.user?.is_student || (auth?.user?.type || '').toLowerCase() === 'student')
@@ -118,6 +130,46 @@ export default function EditProfile({
 
     const [imageFile, setImageFile] = useState(null);
     const [imagePreviewUrl, setImagePreviewUrl] = useState(null);
+
+    // University Institution Profile Form State
+    const buildInstFormState = (inst, user) => ({
+        institution_type: 'university',
+        name: inst?.name || user?.name || '',
+        tagline: inst?.tagline || '',
+        established_year: inst?.established_year || '',
+        ownership_type: inst?.ownership_type || '',
+        phone: inst?.phone || user?.mobile || '',
+        whatsapp: inst?.whatsapp || '',
+        email: inst?.email || user?.email || '',
+        website: inst?.website || '',
+        admission_status: inst?.admission_status || 'open',
+        fee_range: inst?.fee_range || '',
+        overview: inst?.overview || '',
+        admission_process: inst?.admission_process || '',
+        address: inst?.address || '',
+        area: inst?.area || '',
+        city: inst?.city || '',
+        district: inst?.district || '',
+        state: inst?.state || '',
+        pincode: inst?.pincode || '',
+        latitude: inst?.latitude || '',
+        longitude: inst?.longitude || '',
+        logo: inst?.logo || '',
+        cover_image: inst?.cover_image || '',
+        brochure_pdf: inst?.brochure_pdf || '',
+        facilities: Array.isArray(inst?.facilities) ? inst.facilities : [],
+        details: inst?.details && typeof inst.details === 'object' ? inst.details : {},
+        programs: Array.isArray(inst?.programs) ? inst.programs : [],
+    });
+
+    const [instForm, setInstForm] = useState(() => buildInstFormState(institutiondetails, userdetails));
+    const [instFiles, setInstFiles] = useState({ logo: null, cover_image: null, brochure_pdf: null });
+
+    useEffect(() => {
+        if (isUniversity && institutiondetails) {
+            setInstForm(buildInstFormState(institutiondetails, userdetails));
+        }
+    }, [institutiondetails]);
 
     useEffect(() => {
         if (!imageFile) {
@@ -472,6 +524,41 @@ export default function EditProfile({
             formData.append('image', imageFile);
         }
 
+        if (isUniversity) {
+            if (!String(instForm.name || '').trim()) {
+                setFieldErrors({ inst_name: ['Please enter the University Name.'] });
+                setStatusMsg({ type: 'danger', text: 'Please enter the University Name before saving.' });
+                setLoading(false);
+                return;
+            }
+            formData.append('inst_name', instForm.name ?? '');
+            formData.append('inst_tagline', instForm.tagline ?? '');
+            formData.append('inst_established_year', instForm.established_year ?? '');
+            formData.append('inst_ownership_type', instForm.ownership_type ?? '');
+            formData.append('inst_phone', instForm.phone ?? '');
+            formData.append('inst_whatsapp', instForm.whatsapp ?? '');
+            formData.append('inst_email', instForm.email ?? '');
+            formData.append('inst_website', instForm.website ?? '');
+            formData.append('inst_admission_status', instForm.admission_status ?? 'open');
+            formData.append('inst_fee_range', instForm.fee_range ?? '');
+            formData.append('inst_overview', instForm.overview ?? '');
+            formData.append('inst_admission_process', instForm.admission_process ?? '');
+            formData.append('inst_address', instForm.address ?? '');
+            formData.append('inst_area', instForm.area ?? '');
+            formData.append('inst_city', instForm.city ?? '');
+            formData.append('inst_district', instForm.district ?? '');
+            formData.append('inst_state', instForm.state ?? '');
+            formData.append('inst_pincode', instForm.pincode ?? '');
+            formData.append('inst_latitude', instForm.latitude ?? '');
+            formData.append('inst_longitude', instForm.longitude ?? '');
+            formData.append('inst_facilities', JSON.stringify(instForm.facilities || []));
+            formData.append('inst_details', JSON.stringify(instForm.details || {}));
+            formData.append('inst_programs', JSON.stringify(instForm.programs || []));
+            if (instFiles.logo) formData.append('logo', instFiles.logo);
+            if (instFiles.cover_image) formData.append('cover_image', instFiles.cover_image);
+            if (instFiles.brochure_pdf) formData.append('brochure_pdf', instFiles.brochure_pdf);
+        }
+
         try {
             const res = await axios.post('/EditProfilePost', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
@@ -479,6 +566,12 @@ export default function EditProfile({
             setStatusMsg({ type: 'success', text: res.data?.message || 'Profile updated successfully!' });
             setFieldErrors({});
             setImageFile(null);
+            if (isUniversity) {
+                setInstFiles({ logo: null, cover_image: null, brochure_pdf: null });
+                if (res.data?.institution) {
+                    setInstForm(buildInstFormState(res.data.institution, res.data?.user || userdetails));
+                }
+            }
             if (res.data?.redirect_url) {
                 setTimeout(() => {
                     router.visit(res.data.redirect_url);
@@ -523,11 +616,17 @@ export default function EditProfile({
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div>
                             <h2 className="fw-bold text-dark mb-1">
-                                {isTeacher ? 'Teacher Profile & Pan-India Location' : 'Edit Profile'}
+                                {isTeacher
+                                    ? 'Teacher Profile & Pan-India Location'
+                                    : isUniversity
+                                    ? 'University Profile & Campus Details'
+                                    : 'Edit Profile'}
                             </h2>
                             <p className="text-secondary small mb-0">
                                 {isTeacher
                                     ? 'Keep your personal contact information, teaching credentials, and Pan-India service location up to date.'
+                                    : isUniversity
+                                    ? 'Manage your university identity, approvals, programs, campus facilities, and map location.'
                                     : 'Keep your personal contact information, email, and mobile number up to date.'}
                             </p>
                         </div>
@@ -538,6 +637,15 @@ export default function EditProfile({
                             >
                                 <i className="bi bi-camera-video-fill"></i>
                                 <span>Recorded Demo Sessions</span>
+                            </Link>
+                        )}
+                        {isUniversity && (
+                            <Link
+                                href="/institution/dashboard"
+                                className="btn btn-outline-primary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                            >
+                                <i className="bi bi-bank2"></i>
+                                <span>Institution Dashboard</span>
                             </Link>
                         )}
                     </div>
@@ -1298,6 +1406,27 @@ export default function EditProfile({
                                             </div>
                                         </div>
                                     </>
+                                )}
+
+                                {isUniversity && (
+                                    <div className="mt-4 pt-3 border-top">
+                                        <InstitutionFormFields
+                                            form={instForm}
+                                            setForm={setInstForm}
+                                            files={instFiles}
+                                            setFiles={setInstFiles}
+                                            errors={{
+                                                name: fieldErrors.inst_name?.[0],
+                                                email: fieldErrors.inst_email?.[0],
+                                                phone: fieldErrors.inst_phone?.[0],
+                                                website: fieldErrors.inst_website?.[0],
+                                                address: fieldErrors.inst_address?.[0],
+                                                pincode: fieldErrors.inst_pincode?.[0],
+                                            }}
+                                            isAdmin={false}
+                                            allowTypeChange={false}
+                                        />
+                                    </div>
                                 )}
 
                                 {isTeacher && (
