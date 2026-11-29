@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import { cleanExcerpt } from '../../Utils/text';
 import TeacherCard from '../../Components/TeacherCard';
@@ -174,6 +174,20 @@ export default function Home({
         { value: '10', label: '10 km' },
         { value: '25', label: '25 km' },
     ];
+    const TUTOR_GENDER_OPTIONS = [
+        { value: 'any', label: 'Any Gender' },
+        { value: 'female', label: 'Female' },
+        { value: 'male', label: 'Male' },
+    ];
+    const { auth } = usePage().props;
+    const studentSavedGenderPref = auth?.user?.is_student
+        ? String(auth?.user?.preferred_tutor_gender || '').toLowerCase()
+        : '';
+    const [selectedGender, setSelectedGender] = useState(() =>
+        studentSavedGenderPref === 'male' || studentSavedGenderPref === 'female'
+            ? studentSavedGenderPref
+            : 'any'
+    );
     const [selectedRadius, setSelectedRadius] = useState('0');
     const [heroGeo, setHeroGeo] = useState({ lat: '', lng: '', active: false, loading: false, error: '' });
 
@@ -227,6 +241,15 @@ export default function Home({
 
         if (selectedSubjectId && selectedSubjectId !== '0') {
             params.set('search_subject', selectedSubjectId);
+        }
+
+        if (primaryCategory === 'teacher') {
+            params.set('gender', selectedGender || 'any');
+            if (selectedGender === 'male') {
+                params.set('search_gender', 'Male');
+            } else if (selectedGender === 'female') {
+                params.set('search_gender', 'Female');
+            }
         }
 
         const radiusNum = Number(selectedRadius || 0);
@@ -784,6 +807,35 @@ export default function Home({
                                                         }`}
                                                         style={{ fontSize: '0.75rem', lineHeight: '1.75' }}
                                                         onClick={() => setSelectedRadius(opt.value)}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        <div className="d-inline-flex align-items-center gap-1 flex-wrap">
+                                            <span className="text-muted fw-semibold me-1" style={{ fontSize: '0.76rem' }}>
+                                                Tutor Gender:
+                                            </span>
+                                            {TUTOR_GENDER_OPTIONS.map((opt) => {
+                                                const active = selectedGender === opt.value;
+                                                return (
+                                                    <button
+                                                        key={opt.value}
+                                                        type="button"
+                                                        className={`btn btn-sm rounded-pill px-2 py-0 fw-semibold ${
+                                                            active
+                                                                ? 'btn-primary text-white shadow-xs'
+                                                                : 'btn-light border text-secondary bg-white'
+                                                        }`}
+                                                        style={{ fontSize: '0.75rem', lineHeight: '1.75' }}
+                                                        onClick={() => setSelectedGender(opt.value)}
+                                                        title={
+                                                            active && studentSavedGenderPref === opt.value
+                                                                ? 'Pre-selected from your Student Profile'
+                                                                : `Filter by ${opt.label}`
+                                                        }
                                                     >
                                                         {opt.label}
                                                     </button>

@@ -61,21 +61,37 @@ class InstitutionDashboardController extends Controller
     public function updateProfile(Request $request)
     {
         $request->validate([
-            'name'         => 'required|string|max:255',
-            'email'        => 'nullable|email|max:191',
-            'phone'        => 'nullable|string|max:40',
-            'website'      => 'nullable|string|max:255',
-            'logo'         => 'nullable|image|mimes:jpg,jpeg,png,webp|max:3072',
-            'cover_image'  => 'nullable|image|mimes:jpg,jpeg,png,webp|max:4096',
-            'brochure_pdf' => 'nullable|mimes:pdf|max:10240',
+            'institution_type' => 'nullable|in:coaching_institute,school,college,university',
+            'name'             => 'required|string|max:255',
+            'email'            => 'nullable|email|max:191',
+            'phone'            => 'nullable|string|max:40',
+            'whatsapp'         => 'nullable|string|max:40',
+            'website'          => 'nullable|string|max:255',
+            'established_year' => 'nullable|integer|min:1800|max:' . date('Y'),
+            'admission_status' => 'nullable|in:open,closed,upcoming',
+            'pincode'          => 'nullable|regex:/^\d{6}$/',
+            'logo'             => 'nullable|image|mimes:jpg,jpeg,png,webp|max:3072',
+            'cover_image'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:4096',
+            'brochure_pdf'     => 'nullable|mimes:pdf|max:10240',
+        ], [
+            'pincode.regex' => 'Please enter a valid 6-digit Indian PIN code.',
         ]);
 
         $user = Auth::user();
         $institution = Institution::where('user_id', $user->id)->firstOrFail();
 
-        InstitutionService::saveInstitution($institution, $request, false);
+        $saved = InstitutionService::saveInstitution($institution, $request, false);
 
-        return redirect()->back()->with('success', 'Institution profile updated successfully!');
+        // Keep user.type in sync if the institution changed its category (only for institution-role accounts)
+        if (
+            in_array(strtolower((string)$user->type), array_keys(Institution::TYPES), true)
+            && $saved->institution_type !== $user->type
+        ) {
+            $user->type = $saved->institution_type;
+            $user->save();
+        }
+
+        return redirect()->back()->with('success', $saved->type_label . ' profile updated successfully!');
     }
 
     /**

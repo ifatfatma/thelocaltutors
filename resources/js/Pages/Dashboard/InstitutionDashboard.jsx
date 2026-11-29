@@ -1,41 +1,50 @@
-import React, { useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import React, { useState, useEffect } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import InstitutionFormFields from '../../Components/InstitutionFormFields';
 
+const buildInstitutionForm = (inst) => ({
+    institution_type: inst?.institution_type || 'coaching_institute',
+    name: inst?.name || '',
+    tagline: inst?.tagline || '',
+    established_year: inst?.established_year || '',
+    ownership_type: inst?.ownership_type || '',
+    phone: inst?.phone || '',
+    whatsapp: inst?.whatsapp || '',
+    email: inst?.email || '',
+    website: inst?.website || '',
+    admission_status: inst?.admission_status || 'open',
+    admission_process: inst?.admission_process || '',
+    fee_range: inst?.fee_range || '',
+    overview: inst?.overview || '',
+    address: inst?.address || '',
+    area: inst?.area || '',
+    city: inst?.city || '',
+    district: inst?.district || '',
+    state: inst?.state || '',
+    pincode: inst?.pincode || '',
+    latitude: inst?.latitude || '',
+    longitude: inst?.longitude || '',
+    logo: inst?.logo || '',
+    cover_image: inst?.cover_image || '',
+    brochure_pdf: inst?.brochure_pdf || '',
+    facilities: inst?.facilities || [],
+    details: inst?.details || {},
+    programs: inst?.programs || [],
+});
+
 export default function InstitutionDashboard({ institution, stats = {} }) {
+    const { errors = {}, flash = {} } = usePage().props;
     const [activeTab, setActiveTab] = useState('profile'); // 'profile' | 'gallery' | 'inquiries'
     const [saving, setSaving] = useState(false);
 
-    const [form, setForm] = useState({
-        institution_type: institution?.institution_type || 'coaching_institute',
-        name: institution?.name || '',
-        tagline: institution?.tagline || '',
-        established_year: institution?.established_year || '',
-        ownership_type: institution?.ownership_type || '',
-        phone: institution?.phone || '',
-        whatsapp: institution?.whatsapp || '',
-        email: institution?.email || '',
-        website: institution?.website || '',
-        admission_status: institution?.admission_status || 'open',
-        admission_process: institution?.admission_process || '',
-        fee_range: institution?.fee_range || '',
-        overview: institution?.overview || '',
-        address: institution?.address || '',
-        area: institution?.area || '',
-        city: institution?.city || '',
-        district: institution?.district || '',
-        state: institution?.state || '',
-        pincode: institution?.pincode || '',
-        latitude: institution?.latitude || '',
-        longitude: institution?.longitude || '',
-        logo: institution?.logo || '',
-        cover_image: institution?.cover_image || '',
-        brochure_pdf: institution?.brochure_pdf || '',
-        facilities: institution?.facilities || [],
-        details: institution?.details || {},
-        programs: institution?.programs || [],
-    });
+    const [form, setForm] = useState(() => buildInstitutionForm(institution));
+
+    useEffect(() => {
+        if (institution) {
+            setForm(buildInstitutionForm(institution));
+        }
+    }, [institution]);
 
     const [files, setFiles] = useState({ logo: null, cover_image: null, brochure_pdf: null });
     const [galleryFiles, setGalleryFiles] = useState([]);
@@ -61,6 +70,10 @@ export default function InstitutionDashboard({ institution, stats = {} }) {
 
         router.post('/dashboard/institution/profile', fd, {
             forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                setFiles({ logo: null, cover_image: null, brochure_pdf: null });
+            },
             onFinish: () => setSaving(false),
         });
     };
@@ -132,7 +145,7 @@ export default function InstitutionDashboard({ institution, stats = {} }) {
                             </div>
                         </div>
 
-                        <div className="d-flex gap-2">
+                        <div className="d-flex flex-wrap gap-2">
                             {institution?.verification_status === 'approved' && institution?.is_active && (
                                 <Link
                                     href={`/institutions/${institution.slug}`}
@@ -141,6 +154,9 @@ export default function InstitutionDashboard({ institution, stats = {} }) {
                                     <i className="bi bi-box-arrow-up-right me-1"></i>View Public Profile
                                 </Link>
                             )}
+                            <Link href="/editprofile" className="btn btn-outline-light btn-sm rounded-pill px-3">
+                                <i className="bi bi-person-badge me-1"></i>Representative Profile
+                            </Link>
                             <Link href="/dashboard" className="btn btn-outline-light btn-sm rounded-pill px-3">
                                 <i className="bi bi-arrow-left me-1"></i>Account Panel
                             </Link>
@@ -228,18 +244,40 @@ export default function InstitutionDashboard({ institution, stats = {} }) {
                 {/* TAB 1: PROFILE & PROGRAMS */}
                 {activeTab === 'profile' && (
                     <div className="card border-0 shadow-sm rounded-4 p-4 p-md-5">
+                        {flash?.success && (
+                            <div className="alert alert-success rounded-3 d-flex align-items-center gap-2 mb-4">
+                                <i className="bi bi-check-circle-fill"></i>
+                                <span>{flash.success}</span>
+                            </div>
+                        )}
+                        {(flash?.error || Object.keys(errors || {}).length > 0) && (
+                            <div className="alert alert-danger rounded-3 mb-4">
+                                <div className="fw-semibold">
+                                    <i className="bi bi-exclamation-triangle-fill me-2"></i>
+                                    {flash?.error || 'Please fix the highlighted fields below.'}
+                                </div>
+                                {Object.keys(errors || {}).length > 0 && (
+                                    <ul className="mb-0 mt-1 small">
+                                        {Object.values(errors).map((errMsg, idx) => (
+                                            <li key={idx}>{errMsg}</li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+                        )}
                         <form onSubmit={handleProfileSubmit}>
                             <InstitutionFormFields
                                 form={form}
                                 setForm={setForm}
                                 files={files}
                                 setFiles={setFiles}
+                                errors={errors}
                                 isAdmin={false}
                                 allowTypeChange={true}
                             />
                             <div className="pt-3 border-top d-flex gap-2">
                                 <button type="submit" className="btn btn-primary-gradient rounded-pill px-5 py-2 fw-semibold" disabled={saving}>
-                                    {saving ? 'Saving Changes...' : 'Save Institution Profile'}
+                                    {saving ? 'Saving Changes...' : `Save ${institution?.type_label || 'Institution'} Profile`}
                                 </button>
                             </div>
                         </form>

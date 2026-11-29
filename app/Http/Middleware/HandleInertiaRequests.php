@@ -7,6 +7,7 @@ use Inertia\Middleware;
 use App\Models\General_Setting;
 use App\Models\CourseCategory;
 use App\Models\Institution;
+use App\Models\StudentProfile;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -41,6 +42,7 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
         $roleFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($user);
         $institutionType = null;
+        $preferredTutorGender = null;
 
         if ($user && $roleFlags['is_institution']) {
             try {
@@ -55,6 +57,20 @@ class HandleInertiaRequests extends Middleware
                 if (array_key_exists($rawType, Institution::TYPES)) {
                     $institutionType = $rawType;
                 }
+            }
+        }
+
+        if ($user && $roleFlags['is_student']) {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('student_profiles')) {
+                    $rawPref = StudentProfile::where('user_id', $user->id)->value('preferred_tutor_gender');
+                    $normPref = strtolower(trim((string)$rawPref));
+                    if (in_array($normPref, ['male', 'female', 'any'], true)) {
+                        $preferredTutorGender = ucfirst($normPref);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $preferredTutorGender = null;
             }
         }
 
@@ -74,6 +90,7 @@ class HandleInertiaRequests extends Middleware
                     'is_institution' => $roleFlags['is_institution'],
                     'institution_type' => $institutionType,
                     'is_student' => $roleFlags['is_student'],
+                    'preferred_tutor_gender' => $preferredTutorGender,
                 ] : null,
             ],
             'flash' => [
