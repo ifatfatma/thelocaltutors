@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
+import StudentProfileSummaryCard from '../../../Components/StudentProfileSummaryCard';
 
 export default function Edit({ user, roles = [], userRoles = [] }) {
     const [form, setForm] = useState({
@@ -113,6 +114,16 @@ export default function Edit({ user, roles = [], userRoles = [] }) {
                     </div>
                 </form>
             </div>
+
+            {((user?.type || '').toLowerCase() === 'student' || user?.student_profile) && (
+                <div className="mt-4">
+                    <StudentProfileSummaryCard
+                        student={user}
+                        profile={user?.student_profile}
+                        title="Student Academic Background & Tuition Preferences"
+                    />
+                </div>
+            )}
         </AdminLayout>
     );
 }

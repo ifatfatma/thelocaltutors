@@ -61,4 +61,8 @@ class User extends Authenticatable
     public function teachermore(){
         return $this->hasOne(Teacher::class,'user_id','id');
     }
+
+    public function studentProfile(){
+        return $this->hasOne(StudentProfile::class,'user_id','id');
+    }
 }

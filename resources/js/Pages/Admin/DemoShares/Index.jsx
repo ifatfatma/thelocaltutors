@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
 import Pagination from '../../../Components/Pagination';
+import StudentProfileSummaryCard from '../../../Components/StudentProfileSummaryCard';
 
 export default function Index({ shares, approvedDemos = [], currentStatus = 'all' }) {
     const list = shares?.data || shares || [];
     const [copiedToken, setCopiedToken] = useState(null);
+    const [selectedStudent, setSelectedStudent] = useState(null);
 
     const handleCopy = (token) => {
         const fullUrl = `${window.location.origin}/demo-view/${token}`;
@@ -98,6 +100,22 @@ export default function Index({ shares, approvedDemos = [], currentStatus = 'all
                                                 {item.student_email && (
                                                     <div className="small text-muted">{item.student_email}</div>
                                                 )}
+                                                {item.matched_student && (
+                                                    <div className="mt-1 d-flex flex-wrap align-items-center gap-1">
+                                                        {item.matched_student.student_profile?.current_class_or_course && (
+                                                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '0.7rem' }}>
+                                                                {item.matched_student.student_profile.current_class_or_course}
+                                                            </span>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSelectedStudent(item.matched_student)}
+                                                            className="btn btn-link btn-sm p-0 text-decoration-none small fw-semibold"
+                                                        >
+                                                            <i className="bi bi-person-vcard me-1"></i>View Academic Profile
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </td>
                                             <td>
                                                 <div className="fw-semibold text-dark">
@@ -184,6 +202,42 @@ export default function Index({ shares, approvedDemos = [], currentStatus = 'all
             </div>
 
             {shares?.links && <Pagination links={shares.links} />}
+
+            {selectedStudent && (
+                <div
+                    className="modal show d-block"
+                    tabIndex="-1"
+                    role="dialog"
+                    style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)', zIndex: 1060 }}
+                    onClick={() => setSelectedStudent(null)}
+                >
+                    <div
+                        className="modal-dialog modal-dialog-centered modal-lg my-4"
+                        role="document"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+                            <div className="modal-header bg-white border-bottom py-3 px-4">
+                                <h5 className="modal-title fw-bold text-dark">
+                                    Student Academic Profile &amp; Preferences
+                                </h5>
+                                <button
+                                    type="button"
+                                    className="btn-close"
+                                    onClick={() => setSelectedStudent(null)}
+                                    aria-label="Close"
+                                />
+                            </div>
+                            <div className="modal-body p-3 p-md-4 bg-light-subtle">
+                                <StudentProfileSummaryCard
+                                    student={selectedStudent}
+                                    profile={selectedStudent?.student_profile}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </AdminLayout>
     );
 }

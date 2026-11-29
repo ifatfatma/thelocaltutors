@@ -34,7 +34,7 @@ class UserController extends Controller
     public function index()
     {
         return Inertia::render('Admin/Users/Index', [
-            'users' => User::with('roles')->latest('id')->paginate(20)
+            'users' => User::with(['roles', 'studentProfile'])->latest('id')->paginate(20)
         ]);
     }
 
@@ -69,9 +69,13 @@ class UserController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(User $user): RedirectResponse
+    public function show(User $user): \Inertia\Response
     {
-        return redirect()->route('users.index');
+        $user->load(['roles', 'studentProfile', 'teachermore']);
+
+        return Inertia::render('Admin/Users/Show', [
+            'user' => $user,
+        ]);
     }
 
     /**
@@ -85,6 +89,8 @@ class UserController extends Controller
                 abort(403, 'USER DOES NOT HAVE THE RIGHT PERMISSIONS');
             }
         }
+
+        $user->load('studentProfile');
 
         return Inertia::render('Admin/Users/Edit', [
             'user' => $user,

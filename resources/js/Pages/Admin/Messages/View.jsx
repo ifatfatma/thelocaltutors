@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
+import StudentProfileSummaryCard from '../../../Components/StudentProfileSummaryCard';
 
-export default function View({ messagesdetails, approvedDemos = [], shares = [] }) {
+export default function View({ messagesdetails, approvedDemos = [], shares = [], matchedStudent = null }) {
     const [selectedDemoId, setSelectedDemoId] = useState(approvedDemos[0]?.id || '');
     const [copiedToken, setCopiedToken] = useState(null);
 
@@ -75,6 +76,16 @@ export default function View({ messagesdetails, approvedDemos = [], shares = [] 
                         </div>
                     </div>
                 </div>
+
+                {matchedStudent && (
+                    <div className="mb-4">
+                        <StudentProfileSummaryCard
+                            student={matchedStudent}
+                            profile={matchedStudent?.student_profile}
+                            title="Registered Student Academic Profile & Preferences"
+                        />
+                    </div>
+                )}
 
                 {/* Share Demo Video Box */}
                 <div className="card border-0 bg-light-subtle rounded-4 p-4 border mt-2">

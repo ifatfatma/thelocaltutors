@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Front;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\CustomData;
+use App\Models\StudentProfile;
 use App\Models\Teacher;
 use App\Models\User;
 use Auth;
@@ -22,8 +23,11 @@ class FrontUserController extends Controller
     public function editprofile(){
         
         $userdetails = User::where('id',Auth::user()->id)->first();
-        $isTeacher = ($userdetails && strtolower((string)$userdetails->type) === 'teacher');
+        $roleFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($userdetails);
+        $isTeacher = $roleFlags['is_teacher'];
+        $isStudent = $roleFlags['is_student'];
         $teacherdetails = $isTeacher ? Teacher::where('user_id', Auth::user()->id)->first() : null;
+        $studentprofile = $isStudent ? StudentProfile::where('user_id', Auth::user()->id)->first() : null;
         $addressIncomplete = \App\Http\Middleware\EnsureAddressIsComplete::requiresAddressCompletion($userdetails);
         $resolvedAddress = \App\Http\Middleware\EnsureAddressIsComplete::resolveAddressFields($userdetails);
         $states = CustomData::where('key_name','state')->where('parent_id',0)->orderBy('name','asc')->get();
@@ -34,7 +38,7 @@ class FrontUserController extends Controller
         $days = CustomData::where('key_name','days')->orderBy('name','asc')->get();
 
         return Inertia::render('Dashboard/EditProfile', compact(
-            'userdetails','teacherdetails','addressIncomplete','resolvedAddress','states','boards','subjects','qualifications','modes','days'
+            'userdetails','teacherdetails','studentprofile','addressIncomplete','resolvedAddress','states','boards','subjects','qualifications','modes','days'
         ));
     }
 
@@ -200,6 +204,28 @@ class FrontUserController extends Controller
             ], [
                 'hourly_rate.numeric' => 'Hourly tuition fee must be a valid number.',
                 'hourly_rate.min'     => 'Hourly tuition fee cannot be negative.',
+            ]);
+        }
+
+        if ($roleFlags['is_student']) {
+            $request->validate([
+                'student_gender'          => ['nullable', 'in:Male,Female,Other'],
+                'date_of_birth'           => ['nullable', 'date', 'before_or_equal:today'],
+                'guardian_name'           => ['nullable', 'string', 'max:191'],
+                'guardian_phone'          => ['nullable', 'string', 'max:30'],
+                'school_college_name'     => ['nullable', 'string', 'max:255'],
+                'current_class_or_course' => ['nullable', 'string', 'max:120'],
+                'board_or_university'     => ['nullable', 'string', 'max:150'],
+                'learning_goal'           => ['nullable', 'string', 'max:150'],
+                'preferred_mode'          => ['nullable', 'string', 'max:80'],
+                'preferred_timings'       => ['nullable', 'string', 'max:120'],
+                'preferred_tutor_gender'  => ['nullable', 'in:Any,Male,Female'],
+                'hourly_budget'           => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
+                'learning_notes'          => ['nullable', 'string', 'max:2000'],
+            ], [
+                'date_of_birth.before_or_equal' => 'Date of birth cannot be in the future.',
+                'hourly_budget.numeric'         => 'Hourly budget must be a valid number.',
+                'hourly_budget.min'             => 'Hourly budget cannot be negative.',
             ]);
         }
 
@@ -400,6 +426,48 @@ class FrontUserController extends Controller
             }
 
             $teacher->save();
+        }
+
+        // Strictly update Student profile ONLY for accounts with the student role
+        if ($roleFlags['is_student']) {
+            $rawSubjects = $request->input('subjects_needed', '');
+            $subjectItems = is_array($rawSubjects)
+                ? $rawSubjects
+                : explode(',', (string)$rawSubjects);
+            $cleanSubjects = [];
+            $seenSubjects = [];
+            foreach ($subjectItems as $subItem) {
+                $trimmed = trim((string)$subItem);
+                if ($trimmed === '') {
+                    continue;
+                }
+                $key = mb_strtolower($trimmed);
+                if (isset($seenSubjects[$key])) {
+                    continue;
+                }
+                $seenSubjects[$key] = true;
+                $cleanSubjects[] = $trimmed;
+            }
+
+            StudentProfile::updateOrCreate(
+                ['user_id' => $teacherbasic->id],
+                [
+                    'gender'                  => $request->filled('student_gender') ? trim((string)$request->student_gender) : null,
+                    'date_of_birth'           => $request->filled('date_of_birth') ? trim((string)$request->date_of_birth) : null,
+                    'guardian_name'           => $request->filled('guardian_name') ? trim((string)$request->guardian_name) : null,
+                    'guardian_phone'          => $request->filled('guardian_phone') ? trim((string)$request->guardian_phone) : null,
+                    'school_college_name'     => $request->filled('school_college_name') ? trim((string)$request->school_college_name) : null,
+                    'current_class_or_course' => $request->filled('current_class_or_course') ? trim((string)$request->current_class_or_course) : null,
+                    'board_or_university'     => $request->filled('board_or_university') ? trim((string)$request->board_or_university) : null,
+                    'subjects_needed'         => !empty($cleanSubjects) ? implode(', ', $cleanSubjects) : null,
+                    'learning_goal'           => $request->filled('learning_goal') ? trim((string)$request->learning_goal) : null,
+                    'preferred_mode'          => $request->filled('preferred_mode') ? trim((string)$request->preferred_mode) : null,
+                    'preferred_timings'       => $request->filled('preferred_timings') ? trim((string)$request->preferred_timings) : null,
+                    'preferred_tutor_gender'  => $request->filled('preferred_tutor_gender') ? trim((string)$request->preferred_tutor_gender) : null,
+                    'hourly_budget'           => $request->filled('hourly_budget') ? round((float)$request->hourly_budget, 2) : null,
+                    'learning_notes'          => $request->filled('learning_notes') ? trim((string)$request->learning_notes) : null,
+                ]
+            );
         }
 
         $redirectUrl = ($wasIncomplete && \App\Http\Middleware\EnsureAddressIsComplete::isAddressComplete($teacherbasic))

@@ -7,6 +7,7 @@ use Inertia\Inertia;
 use App\Models\ContactUs;
 use App\Models\TeacherDemo;
 use App\Models\DemoShare;
+use App\Models\User;
 
 class ContactUsController extends Controller
 {
@@ -27,7 +28,24 @@ class ContactUsController extends Controller
         $approvedDemos = TeacherDemo::with('user')->where('status', 'approved')->get();
         $shares = DemoShare::where('contact_id', $id)->with('teacherDemo.user')->latest()->get();
 
-        return Inertia::render('Admin/Messages/View', compact('messagesdetails', 'approvedDemos', 'shares'));
+        $matchedStudent = null;
+        $email = strtolower(trim((string)($messagesdetails->email ?? '')));
+        $digits = preg_replace('/\D+/', '', (string)($messagesdetails->phone ?? ''));
+        $phone10 = strlen($digits) >= 10 ? substr($digits, -10) : '';
+        if ($email !== '' || $phone10 !== '') {
+            $matchedStudent = User::with('studentProfile')
+                ->where(function ($q) use ($email, $phone10, $digits) {
+                    if ($email !== '') {
+                        $q->where('email', $email);
+                    }
+                    if ($phone10 !== '') {
+                        $q->orWhere('mobile', $phone10)->orWhere('mobile', $digits);
+                    }
+                })
+                ->first();
+        }
+
+        return Inertia::render('Admin/Messages/View', compact('messagesdetails', 'approvedDemos', 'shares', 'matchedStudent'));
     }
 
     public function destroy($id)
