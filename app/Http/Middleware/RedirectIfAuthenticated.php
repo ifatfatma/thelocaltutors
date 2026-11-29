@@ -15,10 +15,11 @@ class RedirectIfAuthenticated extends RedirectIfAuthenticatedTemplate
 
         foreach ($guards as $guard) {
             if (Auth::guard($guard)->check()) {
-                if ($request->expectsJson()) {
+                if ($request->expectsJson() && !$request->header('X-Inertia')) {
                     return response()->json(['message' => __('Authenticated.')]);
                 }
-                return redirect($this->redirectTo($request));
+                $flags = EnsureUserRole::resolveRoleFlags(Auth::guard($guard)->user());
+                return redirect($flags['is_admin'] ? route('home') : route('front.dashboard.index'));
             }
         }
 

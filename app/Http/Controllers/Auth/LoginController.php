@@ -35,7 +35,9 @@ class LoginController extends Controller
      */
     public function showLoginForm()
     {
-        return \Inertia\Inertia::render('Auth/Login');
+        return \Inertia\Inertia::render('Auth/Login', [
+            'isAdminLogin' => request()->is('admin/login'),
+        ]);
     }
 
     public function __construct()
@@ -46,9 +48,26 @@ class LoginController extends Controller
 
     public function logout(Request $request)
     {
+        $flags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($request->user());
+        $isAdmin = $flags['is_admin'] || $request->is('admin/logout');
+
         $this->guard()->logout();
-        $request->session()->flush();
-        $request->session()->regenerate();
-        return redirect()->route('login');
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        $targetRoute = $isAdmin ? route('admin.login') : route('front.login');
+        $request->session()->flash('success', 'You have been logged out successfully.');
+
+        $noCacheHeaders = [
+            'Cache-Control' => 'no-cache, no-store, max-age=0, must-revalidate',
+            'Pragma'        => 'no-cache',
+            'Expires'       => 'Sat, 01 Jan 2000 00:00:00 GMT',
+        ];
+
+        if ($request->header('X-Inertia')) {
+            return \Inertia\Inertia::location($targetRoute)->withHeaders($noCacheHeaders);
+        }
+
+        return redirect($targetRoute)->withHeaders($noCacheHeaders);
     }
 }

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import AuthLayout from '../../Layouts/AuthLayout';
 import axios from 'axios';
 
-export default function Login() {
-    // Default to Email OTP Login
-    const [authMode, setAuthMode] = useState('email_otp');
+export default function Login({ isAdminLogin = false }) {
+    const { flash } = usePage().props;
+    // Default to Password Login on /admin/login, Email OTP on /login
+    const [authMode, setAuthMode] = useState(isAdminLogin ? 'password' : 'email_otp');
 
     // Email OTP Login State
     const [otpEmail, setOtpEmail] = useState('');
@@ -22,11 +23,16 @@ export default function Login() {
     });
     const [showPassword, setShowPassword] = useState(false);
 
-    // General status
+    // General status (hydrate from Laravel session flash messages on logout / session timeout)
     const [errors, setErrors] = useState({});
-    const [errorMsg, setErrorMsg] = useState('');
-    const [successMsg, setSuccessMsg] = useState('');
+    const [errorMsg, setErrorMsg] = useState(flash?.error || '');
+    const [successMsg, setSuccessMsg] = useState(flash?.success || flash?.message || '');
     const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (flash?.error) setErrorMsg(flash.error);
+        if (flash?.success || flash?.message) setSuccessMsg(flash.success || flash.message);
+    }, [flash]);
 
     // Coordinate tracking
     useEffect(() => {

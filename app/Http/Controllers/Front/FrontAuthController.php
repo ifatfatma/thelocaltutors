@@ -57,11 +57,17 @@ class FrontAuthController extends Controller
 
             $user = Auth::user();
             $isAdmin = ($user->type === 'admin' || (method_exists($user, 'hasRole') && ($user->hasRole('Admin') || $user->hasRole('Super Admin'))));
-            $redirectUrl = $isAdmin ? '/admin/home' : '/dashboard';
+            $needsAddress = !$isAdmin && \App\Http\Middleware\EnsureAddressIsComplete::requiresAddressCompletion($user);
+            $redirectUrl = $isAdmin ? '/admin/home' : ($needsAddress ? '/editprofile' : '/dashboard');
+            if ($needsAddress) {
+                $request->session()->flash('error', \App\Http\Middleware\EnsureAddressIsComplete::INCOMPLETE_MESSAGE);
+            }
 
             return response()->json([
                 'success'      => true,
-                'message'      => 'Your login credentials are successfully verified. Please wait while redirecting...',
+                'message'      => $needsAddress
+                    ? 'Signed in! Please complete your full address to continue...'
+                    : 'Your login credentials are successfully verified. Please wait while redirecting...',
                 'redirect_url' => $redirectUrl,
                 'is_admin'     => $isAdmin,
             ]);
@@ -220,11 +226,17 @@ class FrontAuthController extends Controller
         $this->handlePostLoginLocation($request);
 
         $isAdmin = ($user->type === 'admin' || (method_exists($user, 'hasRole') && ($user->hasRole('Admin') || $user->hasRole('Super Admin'))));
-        $redirectUrl = $isAdmin ? '/admin/home' : '/dashboard';
+        $needsAddress = !$isAdmin && \App\Http\Middleware\EnsureAddressIsComplete::requiresAddressCompletion($user);
+        $redirectUrl = $isAdmin ? '/admin/home' : ($needsAddress ? '/editprofile' : '/dashboard');
+        if ($needsAddress) {
+            $request->session()->flash('error', \App\Http\Middleware\EnsureAddressIsComplete::INCOMPLETE_MESSAGE);
+        }
 
         return response()->json([
             'success'      => true,
-            'message'      => 'Signed in successfully! Redirecting...',
+            'message'      => $needsAddress
+                ? 'Signed in! Please complete your full address to continue...'
+                : 'Signed in successfully! Redirecting...',
             'redirect_url' => $redirectUrl,
             'is_admin'     => $isAdmin,
         ]);

@@ -15,9 +15,28 @@ use App\Models\User;
 class FontDashboardController extends Controller
 {
 
-    public function logout(){
-        auth()->logout();
-        return redirect(route('front.login'))->with('success','You have successfully loggedout.');
+    public function logout(Request $request){
+        $flags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($request->user());
+        $isAdmin = $flags['is_admin'];
+
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        $targetRoute = $isAdmin ? route('admin.login') : route('front.login');
+        $request->session()->flash('success', 'You have been logged out successfully.');
+
+        $noCacheHeaders = [
+            'Cache-Control' => 'no-cache, no-store, max-age=0, must-revalidate',
+            'Pragma'        => 'no-cache',
+            'Expires'       => 'Sat, 01 Jan 2000 00:00:00 GMT',
+        ];
+
+        if ($request->header('X-Inertia')) {
+            return Inertia::location($targetRoute)->withHeaders($noCacheHeaders);
+        }
+
+        return redirect($targetRoute)->withHeaders($noCacheHeaders);
     }
     public function __construct()
     {

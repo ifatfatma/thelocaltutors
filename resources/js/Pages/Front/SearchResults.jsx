@@ -106,10 +106,66 @@ export default function SearchResults({
         return CATEGORIES.find((c) => c.id === primaryCategory) || CATEGORIES[0];
     }, [primaryCategory]);
 
-    // Available subjects list
+    // Live Dynamic Autocomplete State (Queries DB via /search/suggestions)
+    const [suggestionGroups, setSuggestionGroups] = useState([]);
+    const [suggestionHeading, setSuggestionHeading] = useState('Categories, Locations & Tutors');
+    const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+    const [suggestionsFetchedOnce, setSuggestionsFetchedOnce] = useState(false);
+    const suggestionAbortRef = useRef(null);
+
+    const fetchLiveSuggestions = async (categoryVal, queryVal) => {
+        if (suggestionAbortRef.current) {
+            suggestionAbortRef.current.abort();
+        }
+        const controller = new AbortController();
+        suggestionAbortRef.current = controller;
+
+        setSuggestionsLoading(true);
+        try {
+            const res = await axios.get('/search/suggestions', {
+                params: { category: categoryVal, q: queryVal.trim() },
+                signal: controller.signal,
+            });
+            if (res.data) {
+                setSuggestionGroups(Array.isArray(res.data.groups) ? res.data.groups : []);
+                if (res.data.heading) setSuggestionHeading(res.data.heading);
+                setSuggestionsFetchedOnce(true);
+            }
+        } catch (err) {
+            if (err?.code !== 'ERR_CANCELED' && err?.name !== 'CanceledError') {
+                setSuggestionGroups([]);
+                setSuggestionsFetchedOnce(true);
+            }
+        } finally {
+            if (suggestionAbortRef.current === controller) {
+                setSuggestionsLoading(false);
+            }
+        }
+    };
+
+    useEffect(() => {
+        if (!showSuggestions) return;
+        const trimmed = searchQuery.trim();
+        const timer = setTimeout(() => {
+            fetchLiveSuggestions(primaryCategory, trimmed);
+        }, trimmed === '' ? 0 : 260);
+        return () => clearTimeout(timer);
+    }, [showSuggestions, primaryCategory, searchQuery]);
+
+    useEffect(() => {
+        return () => {
+            if (suggestionAbortRef.current) suggestionAbortRef.current.abort();
+        };
+    }, []);
+
+    const totalSuggestionsCount = useMemo(() => {
+        return suggestionGroups.reduce((sum, grp) => sum + (grp.items?.length || 0), 0);
+    }, [suggestionGroups]);
+
+    // Available subjects list (for Customize Filters modal)
     const allAvailableSubjects = useMemo(() => {
         if (subjects && subjects.length > 0) {
-            return subjects.map((sub, idx) => ({
+            return subjects.map((sub) => ({
                 id: sub.id,
                 name: sub.name,
                 board: 'All Boards',
@@ -119,19 +175,6 @@ export default function SearchResults({
         }
         return DEFAULT_SUBJECTS;
     }, [subjects]);
-
-    // Matching suggestions for search input
-    const matchingSuggestions = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        if (!q) return allAvailableSubjects.slice(0, 5);
-        return allAvailableSubjects
-            .filter((sub) =>
-                sub.name.toLowerCase().includes(q) ||
-                (sub.board && sub.board.toLowerCase().includes(q)) ||
-                (sub.category && sub.category.toLowerCase().includes(q))
-            )
-            .slice(0, 8);
-    }, [searchQuery, allAvailableSubjects]);
 
     // Close suggestions and category dropdown on click outside
     useEffect(() => {
@@ -149,8 +192,16 @@ export default function SearchResults({
 
     // Filter Mode & Radius from props
     const filterMode = searchdetails?.filter_mode || 'all';
-    const currentRadius = searchdetails?.search_radius ? Number(searchdetails.search_radius) : 0;
+    const currentRadius = Number(searchdetails?.radius_km ?? searchdetails?.search_radius ?? 0);
     const currentArea = searchdetails?.area || '';
+    const currentPincode = searchdetails?.pincode || '';
+    const RADIUS_OPTIONS = [
+        { value: 0, label: 'All' },
+        { value: 2, label: '2 km' },
+        { value: 5, label: '5 km' },
+        { value: 10, label: '10 km' },
+        { value: 25, label: '25 km' },
+    ];
 
     // Handle Search Bar submit
     const handlePrimarySearchSubmit = (e) => {
@@ -158,27 +209,58 @@ export default function SearchResults({
         setShowSuggestions(false);
         setIsCategoryDropdownOpen(false);
 
+        const trimmed = searchQuery.trim();
+        const isPin = primaryCategory === 'teacher' && /^\d{6}$/.test(trimmed);
+
         router.get('/search', {
             ...searchdetails,
             lookingfor: primaryCategory,
-            keyword: searchQuery.trim(),
+            keyword: isPin ? '' : trimmed,
+            pincode: isPin ? trimmed : '',
+            location_label: isPin ? trimmed : (searchdetails?.location_label || ''),
             search_subject: selectedSubjectId,
             filter_mode: filterMode,
             page: 1,
         }, { preserveState: false, preserveScroll: true });
     };
 
-    const handleSelectSuggestion = (suggestion) => {
-        setSearchQuery(suggestion.name);
-        setSelectedSubjectId(String(suggestion.id));
+    const handleSelectSuggestion = (item) => {
+        const label = item.title || item.search_keyword || '';
+        setSearchQuery(label);
+        setSelectedSubjectId(item.subject_id ? String(item.subject_id) : '0');
         setShowSuggestions(false);
+
+        if (item.url) {
+            if (item.url.startsWith('/search?')) {
+                const targetUrl =
+                    item.type === 'location' && currentRadius > 0
+                        ? `${item.url}&radius_km=${currentRadius}&search_radius=${currentRadius}`
+                        : item.url;
+                router.visit(targetUrl, { preserveState: false, preserveScroll: true });
+                return;
+            }
+            window.open(item.url, '_blank');
+            return;
+        }
 
         router.get('/search', {
             ...searchdetails,
-            lookingfor: primaryCategory,
-            keyword: suggestion.name,
-            search_subject: String(suggestion.id),
+            lookingfor: item.search_category || primaryCategory,
+            keyword: label,
+            search_subject: item.subject_id ? String(item.subject_id) : '0',
             filter_mode: filterMode,
+            page: 1,
+        }, { preserveState: false, preserveScroll: true });
+    };
+
+    // Radius quick filter click
+    const handleRadiusChange = (radiusVal) => {
+        const nextRadius = Number(radiusVal);
+        router.get('/search', {
+            ...searchdetails,
+            radius_km: nextRadius,
+            search_radius: nextRadius,
+            filter_mode: nextRadius > 0 ? filterMode : 'all',
             page: 1,
         }, { preserveState: false, preserveScroll: true });
     };
@@ -392,10 +474,21 @@ export default function SearchResults({
             next.search_board = '0';
         } else if (filterKey === 'radius') {
             next.search_radius = 0;
+            next.radius_km = 0;
         } else if (filterKey === 'gender') {
             next.search_gender = '';
         } else if (filterKey === 'area') {
             next.area = '';
+            next.location_label = '';
+        } else if (filterKey === 'pincode') {
+            next.pincode = '';
+            next.location_label = '';
+        } else if (filterKey === 'city') {
+            next.search_city = '0';
+            next.location_label = '';
+        } else if (filterKey === 'state') {
+            next.search_state = '0';
+            next.location_label = '';
         } else if (filterKey === 'filter_mode') {
             next.filter_mode = 'all';
         }
@@ -409,9 +502,12 @@ export default function SearchResults({
         (searchdetails?.lookingfor && searchdetails.lookingfor !== 'teacher') ||
         (searchdetails?.search_subject && searchdetails.search_subject !== '0') ||
         (searchdetails?.search_board && searchdetails.search_board !== '0') ||
-        (searchdetails?.search_radius && Number(searchdetails.search_radius) > 0) ||
+        (searchdetails?.search_city && searchdetails.search_city !== '0') ||
+        (searchdetails?.search_state && searchdetails.search_state !== '0') ||
+        (currentRadius > 0) ||
         searchdetails?.search_gender ||
         searchdetails?.area ||
+        searchdetails?.pincode ||
         searchdetails?.filter_mode === 'near_me'
     );
 
@@ -579,11 +675,14 @@ export default function SearchResults({
                                                 ? 'Search Colleges by degree, stream (B.Tech, BBA, B.Sc), or affiliation...'
                                                 : primaryCategory === 'university'
                                                 ? 'Search Universities (Central, State, Private, UG/PG/PhD)...'
-                                                : 'Search subject, course, or topic (e.g. Mathematics, Physics, NEET)...'
+                                                : primaryCategory === 'course'
+                                                ? 'Search Courses & Categories (e.g. AI, Mathematics, Coding)...'
+                                                : 'Search subject, PIN code, area, city, or tutor (e.g. 700024, Kolkata, Math)...'
                                         }
                                         value={searchQuery}
                                         onChange={(e) => {
                                             setSearchQuery(e.target.value);
+                                            setSelectedSubjectId('0');
                                             setShowSuggestions(true);
                                         }}
                                         onFocus={() => setShowSuggestions(true)}
@@ -616,52 +715,86 @@ export default function SearchResults({
                                 </button>
                             </form>
 
-                            {/* Auto-Suggestions Dropdown Card */}
-                            {showSuggestions && matchingSuggestions.length > 0 && (
+                            {/* Live Dynamic Auto-Suggestions Dropdown Card */}
+                            {showSuggestions && (
                                 <div
                                     className="position-absolute start-0 end-0 mt-2 bg-white rounded-4 shadow-xl border overflow-hidden p-2"
-                                    style={{ zIndex: 1050, maxHeight: '350px', overflowY: 'auto' }}
+                                    style={{ zIndex: 1050, maxHeight: '390px', overflowY: 'auto' }}
                                 >
-                                    <div className="d-flex align-items-center justify-content-between px-3 py-1 border-bottom text-muted small">
-                                        <span className="fw-semibold">
-                                            <i className="bi bi-stars text-warning me-1"></i> Matching Subjects &amp; Courses
+                                    <div className="d-flex align-items-center justify-content-between px-3 py-2 border-bottom text-muted small">
+                                        <span className="fw-semibold d-flex align-items-center gap-2">
+                                            <i className={`bi ${activeCategoryObj.icon} text-primary`}></i>
+                                            <span>{suggestionHeading}</span>
+                                            {suggestionsLoading && (
+                                                <span
+                                                    className="spinner-border spinner-border-sm text-primary"
+                                                    role="status"
+                                                    aria-hidden="true"
+                                                    style={{ width: '0.85rem', height: '0.85rem' }}
+                                                ></span>
+                                            )}
                                         </span>
                                         <button
                                             type="button"
-                                            className="btn btn-link btn-sm p-0 text-muted"
+                                            className="btn btn-link btn-sm p-0 text-muted text-decoration-none"
                                             onClick={() => setShowSuggestions(false)}
                                         >
                                             Close &times;
                                         </button>
                                     </div>
-                                    <div className="list-group list-group-flush pt-1">
-                                        {matchingSuggestions.map((item, idx) => (
-                                            <button
-                                                key={idx}
-                                                type="button"
-                                                className="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-2 px-3 border-0 rounded-3 my-1"
-                                                onClick={() => handleSelectSuggestion(item)}
-                                            >
-                                                <div className="d-flex align-items-center gap-2">
-                                                    <div
-                                                        className="bg-primary-subtle text-primary rounded-circle p-2 d-flex align-items-center justify-content-center"
-                                                        style={{ width: '32px', height: '32px' }}
-                                                    >
-                                                        <i className={`bi ${item.icon || 'bi-book'}`}></i>
-                                                    </div>
-                                                    <div>
-                                                        <div className="fw-semibold text-dark small">{item.name}</div>
-                                                        <div className="text-muted" style={{ fontSize: '0.74rem' }}>
-                                                            {item.board} &bull; {item.category}
+                                    {suggestionsLoading && totalSuggestionsCount === 0 ? (
+                                        <div className="py-4 text-center text-muted small">
+                                            <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                                            Searching live records...
+                                        </div>
+                                    ) : totalSuggestionsCount > 0 ? (
+                                        <div className="pt-1">
+                                            {suggestionGroups.map((group, groupIdx) => (
+                                                <div key={`${group.label}-${groupIdx}`} className={groupIdx > 0 ? 'mt-2 pt-2 border-top' : ''}>
+                                                    {(group.is_fallback || suggestionGroups.length > 1) && (
+                                                        <div className="px-3 py-1 text-uppercase text-muted fw-semibold d-flex align-items-center gap-1" style={{ fontSize: '0.7rem', letterSpacing: '0.04em' }}>
+                                                            {group.is_fallback && <i className="bi bi-compass text-primary"></i>}
+                                                            <span>{group.label}</span>
                                                         </div>
+                                                    )}
+                                                    <div className="list-group list-group-flush">
+                                                        {group.items.map((item) => (
+                                                            <button
+                                                                key={item.key}
+                                                                type="button"
+                                                                className="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-2 px-3 border-0 rounded-3 my-1 gap-2"
+                                                                onClick={() => handleSelectSuggestion(item)}
+                                                            >
+                                                                <div className="d-flex align-items-center gap-2 min-w-0">
+                                                                    <div
+                                                                        className={`rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0 ${item.badge_class || 'bg-primary-subtle text-primary'}`}
+                                                                        style={{ width: '34px', height: '34px' }}
+                                                                    >
+                                                                        <i className={`bi ${item.icon || 'bi-search'}`}></i>
+                                                                    </div>
+                                                                    <div className="text-start min-w-0">
+                                                                        <div className="fw-semibold text-dark small text-truncate">{item.title}</div>
+                                                                        {item.subtitle && (
+                                                                            <div className="text-muted text-truncate" style={{ fontSize: '0.74rem' }}>
+                                                                                {item.subtitle}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                                <span className={`badge rounded-pill flex-shrink-0 fw-semibold ${item.badge_class || 'bg-light text-secondary border'}`} style={{ fontSize: '0.7rem' }}>
+                                                                    {item.badge}
+                                                                </span>
+                                                            </button>
+                                                        ))}
                                                     </div>
                                                 </div>
-                                                <span className="badge bg-light text-secondary border small">
-                                                    {item.category}
-                                                </span>
-                                            </button>
-                                        ))}
-                                    </div>
+                                            ))}
+                                        </div>
+                                    ) : suggestionsFetchedOnce ? (
+                                        <div className="py-3 px-3 text-center text-muted small">
+                                            No matching suggestions found for &ldquo;{searchQuery.trim()}&rdquo;.
+                                        </div>
+                                    ) : null}
                                 </div>
                             )}
                         </div>
@@ -694,19 +827,27 @@ export default function SearchResults({
                                 LOCAL DIRECTORY
                             </span>
                             <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                                <h3 className="fw-bold text-dark mb-0">Find Qualified Tutors Near You</h3>
+                                <h3 className="fw-bold text-dark mb-0">
+                                    {!isInstitutionResults && searchdetails?.results_summary
+                                        ? searchdetails.results_summary
+                                        : 'Find Qualified Tutors Near You'}
+                                </h3>
                                 <span className="badge bg-primary text-white rounded-pill px-3 py-1 fw-semibold fs-6">
                                     {totalCount} Available
                                 </span>
                             </div>
                             <p className="text-muted small mb-0">
-                                {filterMode === 'near_me'
+                                {searchdetails?.radius_fallback
+                                    ? 'Exact GPS coordinates were not available for all tutors in this area — displaying address-matched tutors instead.'
+                                    : currentRadius > 0
+                                    ? `Displaying verified tutors within ${currentRadius} km sorted nearest first`
+                                    : filterMode === 'near_me'
                                     ? 'Displaying strictly tutors within your local regional area (sorted by distance)'
-                                    : 'Displaying all tutors with regional ("Near Me") educators prioritized first'}
+                                    : 'Displaying all matching tutors with nearest educators prioritized first'}
                             </p>
                         </div>
 
-                        {/* Filter Mode Dropdown & GPS Button */}
+                        {/* Filter Mode Dropdown, Radius Selector & GPS Button */}
                         <div className="d-flex flex-wrap align-items-center gap-2">
                             {/* Filter: All vs Near Me Dropdown */}
                             <div className="d-flex align-items-center gap-1 bg-white px-3 py-2 rounded-pill border shadow-xs">
@@ -724,11 +865,30 @@ export default function SearchResults({
                                 </select>
                             </div>
 
+                            {/* Radius Selector (All, 2 km, 5 km, 10 km, 25 km) */}
+                            <div className="d-flex align-items-center gap-1 bg-white px-3 py-2 rounded-pill border shadow-xs">
+                                <i className="bi bi-bullseye text-primary small"></i>
+                                <span className="small fw-semibold text-secondary me-1">Radius:</span>
+                                <select
+                                    className="form-select form-select-sm border-0 bg-transparent fw-bold text-dark ps-1 pe-4 py-0"
+                                    style={{ width: 'auto', cursor: 'pointer', fontSize: '0.88rem' }}
+                                    value={currentRadius}
+                                    onChange={(e) => handleRadiusChange(e.target.value)}
+                                    aria-label="Filter tutors by distance radius"
+                                >
+                                    {RADIUS_OPTIONS.map((opt) => (
+                                        <option key={opt.value} value={opt.value}>
+                                            {opt.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
                             {/* Near Me (GPS) Button */}
                             <button
                                 type="button"
                                 className="btn btn-sm btn-outline-danger rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1 shadow-xs"
-                                onClick={() => handleDetectCurrentLocation(1)}
+                                onClick={() => handleDetectCurrentLocation(currentRadius > 0 ? currentRadius : 5)}
                                 disabled={locating}
                                 title="Detect GPS location for nearest tutors"
                             >
@@ -800,6 +960,45 @@ export default function SearchResults({
                                         className="btn-close ms-1"
                                         style={{ fontSize: '0.55rem' }}
                                         onClick={() => handleRemoveFilter('category')}
+                                    ></button>
+                                </span>
+                            )}
+
+                            {currentPincode && (
+                                <span className="badge bg-success-subtle text-success border border-success-subtle rounded-pill py-1 px-3 d-inline-flex align-items-center gap-1 small">
+                                    <i className="bi bi-geo-alt-fill"></i>
+                                    <span>PIN: {currentPincode}</span>
+                                    <button
+                                        type="button"
+                                        className="btn-close ms-1"
+                                        style={{ fontSize: '0.55rem' }}
+                                        onClick={() => handleRemoveFilter('pincode')}
+                                    ></button>
+                                </span>
+                            )}
+
+                            {searchdetails?.search_city && searchdetails.search_city !== '0' && (
+                                <span className="badge bg-success-subtle text-success border border-success-subtle rounded-pill py-1 px-3 d-inline-flex align-items-center gap-1 small">
+                                    <i className="bi bi-geo-alt-fill"></i>
+                                    <span>City: {searchdetails.search_city}</span>
+                                    <button
+                                        type="button"
+                                        className="btn-close ms-1"
+                                        style={{ fontSize: '0.55rem' }}
+                                        onClick={() => handleRemoveFilter('city')}
+                                    ></button>
+                                </span>
+                            )}
+
+                            {searchdetails?.search_state && searchdetails.search_state !== '0' && (
+                                <span className="badge bg-success-subtle text-success border border-success-subtle rounded-pill py-1 px-3 d-inline-flex align-items-center gap-1 small">
+                                    <i className="bi bi-geo-alt-fill"></i>
+                                    <span>State: {searchdetails.search_state}</span>
+                                    <button
+                                        type="button"
+                                        className="btn-close ms-1"
+                                        style={{ fontSize: '0.55rem' }}
+                                        onClick={() => handleRemoveFilter('state')}
                                     ></button>
                                 </span>
                             )}

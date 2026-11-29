@@ -24,6 +24,8 @@ class FrontUserController extends Controller
         $userdetails = User::where('id',Auth::user()->id)->first();
         $isTeacher = ($userdetails && strtolower((string)$userdetails->type) === 'teacher');
         $teacherdetails = $isTeacher ? Teacher::where('user_id', Auth::user()->id)->first() : null;
+        $addressIncomplete = \App\Http\Middleware\EnsureAddressIsComplete::requiresAddressCompletion($userdetails);
+        $resolvedAddress = \App\Http\Middleware\EnsureAddressIsComplete::resolveAddressFields($userdetails);
         $states = CustomData::where('key_name','state')->where('parent_id',0)->orderBy('name','asc')->get();
         $boards = CustomData::where('key_name','board')->orderBy('name','asc')->get();
         $subjects = CustomData::where('key_name','subject')->orderBy('name','asc')->get();
@@ -32,7 +34,7 @@ class FrontUserController extends Controller
         $days = CustomData::where('key_name','days')->orderBy('name','asc')->get();
 
         return Inertia::render('Dashboard/EditProfile', compact(
-            'userdetails','teacherdetails','states','boards','subjects','qualifications','modes','days'
+            'userdetails','teacherdetails','addressIncomplete','resolvedAddress','states','boards','subjects','qualifications','modes','days'
         ));
     }
 
@@ -167,6 +169,28 @@ class FrontUserController extends Controller
     public function EditProfilePost(Request $request)
     {
         $teacherbasic = User::findOrFail(Auth::user()->id);
+        $wasIncomplete = \App\Http\Middleware\EnsureAddressIsComplete::requiresAddressCompletion($teacherbasic);
+        $roleFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($teacherbasic);
+        $mustCompleteAddress = $roleFlags['is_student'] || $roleFlags['is_teacher'];
+
+        if ($mustCompleteAddress) {
+            $request->validate([
+                'name'    => ['required', 'string', 'max:255'],
+                'address' => ['required', 'string', 'min:3', 'max:255'],
+                'area'    => ['required', 'string', 'min:2', 'max:191'],
+                'city'    => ['required', 'string', 'min:2', 'max:120'],
+                'state'   => ['required', 'string', 'min:2', 'max:120'],
+                'pincode' => ['required', 'regex:/^\d{6}$/'],
+            ], [
+                'name.required'    => 'Please enter your full name.',
+                'address.required' => 'Please enter your street / full address.',
+                'area.required'    => 'Please enter your area / locality.',
+                'city.required'    => 'Please select or enter your city.',
+                'state.required'   => 'Please select your state.',
+                'pincode.required' => 'Please enter your 6-digit PIN code.',
+                'pincode.regex'    => 'Please enter a valid 6-digit Indian PIN code.',
+            ]);
+        }
 
         $newEmail = strtolower(trim((string)($request->email ?? $teacherbasic->email)));
         $currentEmail = strtolower(trim((string)$teacherbasic->email));
@@ -271,9 +295,30 @@ class FrontUserController extends Controller
             $teacherbasic->image = $imageName;
         }
 
-        $teacherbasic->name = $request->name ?? '';
+        $cleanAddress = trim((string) ($request->address ?? ''));
+        $cleanArea = trim((string) ($request->area ?? ''));
+        $cleanCity = trim((string) ($request->city ?? ''));
+        $cleanState = trim((string) ($request->state ?? ''));
+        $cleanPincode = trim((string) ($request->pincode ?? ''));
+
+        $teacherbasic->name = trim((string) ($request->name ?? $teacherbasic->name));
         $teacherbasic->mobile = $newMobile;
         $teacherbasic->email = $newEmail;
+        if ($request->has('address')) {
+            $teacherbasic->address = $cleanAddress;
+        }
+        if ($request->has('area')) {
+            $teacherbasic->area = $cleanArea;
+        }
+        if ($request->has('city')) {
+            $teacherbasic->city = $cleanCity;
+        }
+        if ($request->has('state')) {
+            $teacherbasic->state = $cleanState;
+        }
+        if ($request->has('pincode')) {
+            $teacherbasic->pincode = $cleanPincode;
+        }
         if ($emailChanged) {
             $teacherbasic->username = $newEmail;
             $teacherbasic->email_verified_at = now();
@@ -298,15 +343,15 @@ class FrontUserController extends Controller
             $teacher->subjects      = !empty($request->subjects) ? (is_array($request->subjects) ? implode(',', $request->subjects) : $request->subjects) : null;
             $teacher->days          = !empty($request->days) ? (is_array($request->days) ? implode(',', $request->days) : $request->days) : null;
             $teacher->timings       = $request->timings ?? '';
-            $teacher->street        = $request->street ?? '';
-            $teacher->block         = $request->block ?? '';
+            $teacher->street        = $request->street ? trim((string)$request->street) : $cleanArea;
+            $teacher->block         = $request->block ? trim((string)$request->block) : $cleanArea;
             $teacher->post_office   = $request->post_office ?? '';
             $teacher->police_station= $request->police_station ?? '';
-            $teacher->address       = $request->address ? trim((string)$request->address) : '';
+            $teacher->address       = $cleanAddress;
             $teacher->district      = $request->district ? trim((string)$request->district) : '';
-            $teacher->city          = $request->city ? trim((string)$request->city) : '';
-            $teacher->state         = $request->state ? trim((string)$request->state) : '';
-            $teacher->pincode       = $request->pincode ? trim((string)$request->pincode) : '';
+            $teacher->city          = $cleanCity;
+            $teacher->state         = $cleanState;
+            $teacher->pincode       = $cleanPincode;
 
             // Validate & sanitize latitude (-90 to 90) and longitude (-180 to 180)
             $lat = $request->filled('latitude') ? (float)trim((string)$request->latitude) : null;
@@ -325,13 +370,25 @@ class FrontUserController extends Controller
             $teacher->save();
         }
 
+        $redirectUrl = ($wasIncomplete && \App\Http\Middleware\EnsureAddressIsComplete::isAddressComplete($teacherbasic))
+            ? '/dashboard'
+            : null;
+
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
-                'status' => 200,
-                'message' => 'Information Updated Successfully',
-                'image' => $teacherbasic->image,
-                'user' => $teacherbasic
+                'status'           => 200,
+                'message'          => $redirectUrl
+                    ? 'Profile & full address saved! Redirecting you to your Dashboard...'
+                    : 'Information Updated Successfully',
+                'image'            => $teacherbasic->image,
+                'user'             => $teacherbasic,
+                'address_complete' => \App\Http\Middleware\EnsureAddressIsComplete::isAddressComplete($teacherbasic),
+                'redirect_url'     => $redirectUrl,
             ]);
+        }
+
+        if ($redirectUrl) {
+            return redirect($redirectUrl)->with('success', 'Profile & full address saved successfully!');
         }
 
         return back()->with(['status' => 200, 'message' => 'Information Updated Successfully']);

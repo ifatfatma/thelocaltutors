@@ -54,34 +54,14 @@ const CATEGORIES = [
     },
 ];
 
-/**
- * Extensive Master Subject Dictionary
- * Covers STEM, Science, Languages, Humanities, Tech, Commerce, and Competitive Exams
- * across CBSE, ICSE, WBBSE, and State Boards.
- */
-const EXTENSIVE_SUBJECTS = [
-    { id: '14', name: 'Mathematics', category: 'STEM', board: 'All Boards', icon: 'bi-calculator' },
-    { id: 'higher_math', name: 'Higher Mathematics & Calculus', category: 'STEM', board: 'Class 11-12 & College', icon: 'bi-infinity' },
-    { id: '22', name: 'Physics', category: 'Science', board: 'All Boards', icon: 'bi-lightning-charge' },
-    { id: '21', name: 'Chemistry', category: 'Science', board: 'All Boards', icon: 'bi-droplet-half' },
-    { id: '20', name: 'Biology & Life Sciences', category: 'Science', board: 'All Boards', icon: 'bi-heart-pulse' },
-    { id: '13', name: 'English Literature & Language', category: 'Languages', board: 'All Boards', icon: 'bi-book' },
-    { id: '23', name: 'Hindi', category: 'Languages', board: 'All Boards', icon: 'bi-translate' },
-    { id: 'bengali', name: 'Bengali (বাংলা সাহিত্য ও ব্যাকরণ)', category: 'Languages', board: 'WBBSE / ICSE', icon: 'bi-translate' },
-    { id: '24', name: 'Social Studies & History', category: 'Humanities', board: 'All Boards', icon: 'bi-globe-americas' },
-    { id: 'geography', name: 'Geography & Environmental Science', category: 'Humanities', board: 'All Boards', icon: 'bi-compass' },
-    { id: 'cs', name: 'Computer Science & Coding', category: 'Tech & IT', board: 'All Boards', icon: 'bi-laptop' },
-    { id: 'python', name: 'Python & Web Development', category: 'Tech & IT', board: 'Skill & Professional', icon: 'bi-code-slash' },
-    { id: 'economics', name: 'Economics', category: 'Commerce', board: 'All Boards', icon: 'bi-graph-up' },
-    { id: 'accountancy', name: 'Accountancy & Bookkeeping', category: 'Commerce', board: 'All Boards', icon: 'bi-cash-coin' },
-    { id: 'business_studies', name: 'Business Studies', category: 'Commerce', board: 'All Boards', icon: 'bi-briefcase' },
-    { id: 'statistics', name: 'Statistics & Data Analysis', category: 'STEM', board: 'College & Higher Secondary', icon: 'bi-bar-chart-line' },
-    { id: 'neet', name: 'NEET Medical Entrance Prep', category: 'Competitive Exam', board: 'National', icon: 'bi-award' },
-    { id: 'jee', name: 'JEE Main & Advanced Engineering', category: 'Competitive Exam', board: 'National', icon: 'bi-trophy' },
-    { id: 'foundation', name: 'Class 6 - 10 All Subjects Foundation', category: 'School Foundation', board: 'CBSE / ICSE / WBBSE', icon: 'bi-mortarboard' },
-    { id: 'vedic_math', name: 'Vedic Maths & Mental Arithmetic', category: 'Skill', board: 'All Ages', icon: 'bi-lightbulb' },
-    { id: 'french', name: 'French & Foreign Languages', category: 'Languages', board: 'International & ICSE', icon: 'bi-chat-quote' },
-];
+const CATEGORY_SUGGESTION_HEADINGS = {
+    teacher: 'Categories, Subjects & Tutors',
+    course: 'Course Categories & Courses',
+    'coaching-center': 'Coaching Institutes',
+    schools: 'Schools',
+    college: 'Colleges',
+    university: 'Universities',
+};
 
 export default function Home({
     pageData,
@@ -115,39 +95,116 @@ export default function Home({
         return CATEGORIES.find((c) => c.id === primaryCategory) || CATEGORIES[0];
     }, [primaryCategory]);
 
-    // Merge backend subjects with extensive dictionary
-    const allAvailableSubjects = useMemo(() => {
-        const merged = [...EXTENSIVE_SUBJECTS];
-        if (Array.isArray(subjects) && subjects.length > 0) {
-            subjects.forEach((dbSub) => {
-                if (!merged.some((m) => String(m.id) === String(dbSub.id) || m.name.toLowerCase() === dbSub.name.toLowerCase())) {
-                    merged.push({
-                        id: String(dbSub.id),
-                        name: dbSub.name,
-                        category: 'Academic Subject',
-                        board: 'All Boards',
-                        icon: 'bi-journal-text',
-                    });
-                }
-            });
-        }
-        return merged;
-    }, [subjects]);
+    // -------------------------------------------------------------
+    // Live Dynamic Autocomplete State (Queries DB via /search/suggestions)
+    // -------------------------------------------------------------
+    const [suggestionGroups, setSuggestionGroups] = useState([]);
+    const [suggestionHeading, setSuggestionHeading] = useState('Popular Categories, Subjects & Tutors');
+    const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+    const [suggestionsFetchedOnce, setSuggestionsFetchedOnce] = useState(false);
+    const suggestionAbortRef = useRef(null);
 
-    // Filter dynamic suggestions matching user typing
-    const matchingSuggestions = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        if (!q) {
-            return allAvailableSubjects.slice(0, 6);
+    const fetchLiveSuggestions = async (categoryVal, queryVal) => {
+        if (suggestionAbortRef.current) {
+            suggestionAbortRef.current.abort();
         }
-        return allAvailableSubjects
-            .filter((sub) =>
-                sub.name.toLowerCase().includes(q) ||
-                sub.category.toLowerCase().includes(q) ||
-                sub.board.toLowerCase().includes(q)
-            )
-            .slice(0, 8);
-    }, [searchQuery, allAvailableSubjects]);
+        const controller = new AbortController();
+        suggestionAbortRef.current = controller;
+
+        setSuggestionsLoading(true);
+        try {
+            const res = await axios.get('/search/suggestions', {
+                params: {
+                    category: categoryVal,
+                    q: queryVal.trim(),
+                },
+                signal: controller.signal,
+            });
+            if (res.data) {
+                setSuggestionGroups(Array.isArray(res.data.groups) ? res.data.groups : []);
+                if (res.data.heading) {
+                    setSuggestionHeading(res.data.heading);
+                }
+                setSuggestionsFetchedOnce(true);
+            }
+        } catch (err) {
+            if (err?.code !== 'ERR_CANCELED' && err?.name !== 'CanceledError') {
+                setSuggestionGroups([]);
+                setSuggestionsFetchedOnce(true);
+            }
+        } finally {
+            if (suggestionAbortRef.current === controller) {
+                setSuggestionsLoading(false);
+            }
+        }
+    };
+
+    // Debounced live fetch when dropdown is open and user types or changes category
+    useEffect(() => {
+        if (!showSuggestions) return;
+
+        const trimmed = searchQuery.trim();
+        const delay = trimmed === '' ? 0 : 260;
+
+        const timer = setTimeout(() => {
+            fetchLiveSuggestions(primaryCategory, trimmed);
+        }, delay);
+
+        return () => clearTimeout(timer);
+    }, [showSuggestions, primaryCategory, searchQuery]);
+
+    // Cleanup abort controller on unmount
+    useEffect(() => {
+        return () => {
+            if (suggestionAbortRef.current) {
+                suggestionAbortRef.current.abort();
+            }
+        };
+    }, []);
+
+    const totalSuggestionsCount = useMemo(() => {
+        return suggestionGroups.reduce((sum, grp) => sum + (grp.items?.length || 0), 0);
+    }, [suggestionGroups]);
+
+    // Radius & Near Me Geolocation State for Hero Search Bar
+    const RADIUS_OPTIONS = [
+        { value: '0', label: 'All' },
+        { value: '2', label: '2 km' },
+        { value: '5', label: '5 km' },
+        { value: '10', label: '10 km' },
+        { value: '25', label: '25 km' },
+    ];
+    const [selectedRadius, setSelectedRadius] = useState('0');
+    const [heroGeo, setHeroGeo] = useState({ lat: '', lng: '', active: false, loading: false, error: '' });
+
+    const handleHeroNearMeClick = () => {
+        if (!navigator.geolocation) {
+            setHeroGeo((prev) => ({ ...prev, error: 'Geolocation is not supported by your browser.' }));
+            return;
+        }
+        setHeroGeo((prev) => ({ ...prev, loading: true, error: '' }));
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                const lat = pos.coords.latitude.toFixed(6);
+                const lng = pos.coords.longitude.toFixed(6);
+                localStorage.setItem('user_lat', lat);
+                localStorage.setItem('user_lng', lng);
+                document.cookie = `user_lat=${lat};path=/;max-age=2592000`;
+                document.cookie = `user_lng=${lng};path=/;max-age=2592000`;
+                axios.get(`/savelatlong/${lat}/${lng}`).catch(() => {});
+                setHeroGeo({ lat, lng, active: true, loading: false, error: '' });
+                setSelectedRadius((prev) => (prev === '0' ? '5' : prev));
+            },
+            () => {
+                setHeroGeo((prev) => ({
+                    ...prev,
+                    loading: false,
+                    error: 'Location permission denied. You can still type a PIN code, area, or city.',
+                }));
+            },
+            { enableHighAccuracy: true, timeout: 8000 }
+        );
+    };
 
     // -------------------------------------------------------------
     // Primary search bar submission -> Opens Search Results in a NEW TAB!
@@ -157,30 +214,65 @@ export default function Home({
         setShowSuggestions(false);
         setIsCategoryDropdownOpen(false);
 
+        const trimmed = searchQuery.trim();
         const params = new URLSearchParams();
         params.set('lookingfor', primaryCategory || 'teacher');
-        if (searchQuery.trim()) {
-            params.set('keyword', searchQuery.trim());
+
+        if (primaryCategory === 'teacher' && /^\d{6}$/.test(trimmed)) {
+            params.set('pincode', trimmed);
+            params.set('location_label', trimmed);
+        } else if (trimmed) {
+            params.set('keyword', trimmed);
         }
+
         if (selectedSubjectId && selectedSubjectId !== '0') {
             params.set('search_subject', selectedSubjectId);
         }
-        params.set('filter_mode', 'all');
+
+        const radiusNum = Number(selectedRadius || 0);
+        if (primaryCategory === 'teacher' && radiusNum > 0) {
+            params.set('radius_km', String(radiusNum));
+            params.set('search_radius', String(radiusNum));
+        }
+
+        const latVal = heroGeo.lat || localStorage.getItem('user_lat') || '';
+        const lngVal = heroGeo.lng || localStorage.getItem('user_lng') || '';
+        if (primaryCategory === 'teacher' && (heroGeo.active || radiusNum > 0) && latVal && lngVal) {
+            params.set('user_lat', latVal);
+            params.set('user_lng', lngVal);
+            params.set('filter_mode', heroGeo.active ? 'near_me' : 'all');
+        } else {
+            params.set('filter_mode', 'all');
+        }
 
         window.open(`/search?${params.toString()}`, '_blank');
     };
 
-    // Handle suggestion selection -> Opens Search Results in a NEW TAB!
-    const handleSelectSuggestion = (suggestion) => {
-        setSearchQuery(suggestion.name);
-        setSelectedSubjectId(String(suggestion.id));
+    // Handle live suggestion selection -> Opens the matching page or filtered search in a NEW TAB!
+    const handleSelectSuggestion = (item) => {
+        const label = item.title || item.search_keyword || '';
+        setSearchQuery(label);
+        setSelectedSubjectId(item.subject_id ? String(item.subject_id) : '0');
         setShowSuggestions(false);
 
+        if (item.url) {
+            const radiusNum = Number(selectedRadius || 0);
+            if (item.type === 'location' && radiusNum > 0 && item.url.startsWith('/search?')) {
+                const separator = item.url.includes('?') ? '&' : '?';
+                window.open(`${item.url}${separator}radius_km=${radiusNum}&search_radius=${radiusNum}`, '_blank');
+                return;
+            }
+            window.open(item.url, '_blank');
+            return;
+        }
+
         const params = new URLSearchParams();
-        params.set('lookingfor', primaryCategory || 'teacher');
-        params.set('keyword', suggestion.name);
-        if (suggestion.id && suggestion.id !== '0') {
-            params.set('search_subject', String(suggestion.id));
+        params.set('lookingfor', item.search_category || primaryCategory || 'teacher');
+        if (label) {
+            params.set('keyword', label);
+        }
+        if (item.subject_id) {
+            params.set('search_subject', String(item.subject_id));
         }
         params.set('filter_mode', 'all');
 
@@ -610,11 +702,14 @@ export default function Home({
                                                     ? 'Search Colleges by degree, stream (B.Tech, BBA, B.Sc), or affiliation...'
                                                     : primaryCategory === 'university'
                                                     ? 'Search Universities (Central, State, Private, UG/PG/PhD)...'
-                                                    : 'Search subject or course (e.g. Mathematics, Physics, NEET)...'
+                                                    : primaryCategory === 'course'
+                                                    ? 'Search Courses & Categories (e.g. AI, Mathematics, Coding)...'
+                                                    : 'Search subject, PIN code, area, city, or tutor (e.g. 700024, Kolkata, Math)...'
                                             }
                                             value={searchQuery}
                                             onChange={(e) => {
                                                 setSearchQuery(e.target.value);
+                                                setSelectedSubjectId('0');
                                                 setShowSuggestions(true);
                                             }}
                                             onFocus={() => setShowSuggestions(true)}
@@ -647,52 +742,163 @@ export default function Home({
                                     </button>
                                 </form>
 
-                                {/* Auto-Suggestions Dropdown Card */}
-                                {showSuggestions && matchingSuggestions.length > 0 && (
+                                {/* Responsive Near Me & Radius Quick Filter Strip (for Tutors / Teachers) */}
+                                {primaryCategory === 'teacher' && (
+                                    <div className="d-flex flex-wrap align-items-center gap-2 mt-2 px-1">
+                                        <button
+                                            type="button"
+                                            className={`btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1 ${
+                                                heroGeo.active
+                                                    ? 'btn-success text-white shadow-xs'
+                                                    : 'btn-light border text-dark bg-white'
+                                            }`}
+                                            style={{ fontSize: '0.78rem' }}
+                                            onClick={handleHeroNearMeClick}
+                                            disabled={heroGeo.loading}
+                                            title="Use your current GPS location to find nearby tutors"
+                                        >
+                                            <i className={`bi ${heroGeo.loading ? 'bi-arrow-repeat' : 'bi-crosshair'} ${heroGeo.active ? 'text-white' : 'text-danger'}`}></i>
+                                            <span>
+                                                {heroGeo.loading
+                                                    ? 'Locating...'
+                                                    : heroGeo.active
+                                                    ? 'Near Me Active'
+                                                    : 'Near Me'}
+                                            </span>
+                                        </button>
+
+                                        <div className="d-inline-flex align-items-center gap-1 flex-wrap">
+                                            <span className="text-muted fw-semibold me-1" style={{ fontSize: '0.76rem' }}>
+                                                Radius:
+                                            </span>
+                                            {RADIUS_OPTIONS.map((opt) => {
+                                                const active = selectedRadius === opt.value;
+                                                return (
+                                                    <button
+                                                        key={opt.value}
+                                                        type="button"
+                                                        className={`btn btn-sm rounded-pill px-2 py-0 fw-semibold ${
+                                                            active
+                                                                ? 'btn-primary text-white shadow-xs'
+                                                                : 'btn-light border text-secondary bg-white'
+                                                        }`}
+                                                        style={{ fontSize: '0.75rem', lineHeight: '1.75' }}
+                                                        onClick={() => setSelectedRadius(opt.value)}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {heroGeo.error && (
+                                            <span className="text-danger small w-100" style={{ fontSize: '0.74rem' }}>
+                                                {heroGeo.error}
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Live Dynamic Auto-Suggestions Dropdown Card */}
+                                {showSuggestions && (
                                     <div
                                         className="position-absolute start-0 end-0 mt-2 bg-white rounded-4 shadow-xl border overflow-hidden p-2"
-                                        style={{ zIndex: 1050, maxHeight: '350px', overflowY: 'auto' }}
+                                        style={{ zIndex: 1050, maxHeight: '390px', overflowY: 'auto' }}
                                     >
-                                        <div className="d-flex align-items-center justify-content-between px-3 py-1 border-bottom text-muted small">
-                                            <span className="fw-semibold">
-                                                <i className="bi bi-stars text-warning me-1"></i> Matching Subjects &amp; Courses
+                                        <div className="d-flex align-items-center justify-content-between px-3 py-2 border-bottom text-muted small">
+                                            <span className="fw-semibold d-flex align-items-center gap-2">
+                                                <i className={`bi ${activeCategoryObj.icon} text-primary`}></i>
+                                                <span>
+                                                    {suggestionHeading ||
+                                                        `${searchQuery.trim() ? 'Matching' : 'Popular'} ${CATEGORY_SUGGESTION_HEADINGS[primaryCategory] || 'Results'}`}
+                                                </span>
+                                                {suggestionsLoading && (
+                                                    <span
+                                                        className="spinner-border spinner-border-sm text-primary"
+                                                        role="status"
+                                                        aria-hidden="true"
+                                                        style={{ width: '0.85rem', height: '0.85rem' }}
+                                                    ></span>
+                                                )}
                                             </span>
                                             <button
                                                 type="button"
-                                                className="btn btn-link btn-sm p-0 text-muted"
+                                                className="btn btn-link btn-sm p-0 text-muted text-decoration-none"
                                                 onClick={() => setShowSuggestions(false)}
                                             >
                                                 Close &times;
                                             </button>
                                         </div>
-                                        <div className="list-group list-group-flush pt-1">
-                                            {matchingSuggestions.map((item, idx) => (
-                                                <button
-                                                    key={idx}
-                                                    type="button"
-                                                    className="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-2 px-3 border-0 rounded-3 my-1"
-                                                    onClick={() => handleSelectSuggestion(item, true)}
-                                                >
-                                                    <div className="d-flex align-items-center gap-2">
-                                                        <div
-                                                            className="bg-primary-subtle text-primary rounded-circle p-2 d-flex align-items-center justify-content-center"
-                                                            style={{ width: '32px', height: '32px' }}
-                                                        >
-                                                            <i className={`bi ${item.icon || 'bi-book'}`}></i>
-                                                        </div>
-                                                        <div>
-                                                            <div className="fw-semibold text-dark small">{item.name}</div>
-                                                            <div className="text-muted" style={{ fontSize: '0.74rem' }}>
-                                                                {item.board} &bull; {item.category}
+
+                                        {suggestionsLoading && totalSuggestionsCount === 0 ? (
+                                            <div className="py-4 text-center text-muted small">
+                                                <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                                                Searching live {CATEGORY_SUGGESTION_HEADINGS[primaryCategory] || 'records'}...
+                                            </div>
+                                        ) : totalSuggestionsCount > 0 ? (
+                                            <div className="pt-1">
+                                                {suggestionGroups.map((group, groupIdx) => (
+                                                    <div key={`${group.label}-${groupIdx}`} className={groupIdx > 0 ? 'mt-2 pt-2 border-top' : ''}>
+                                                        {(group.is_fallback || suggestionGroups.length > 1) && (
+                                                            <div className="px-3 py-1 text-uppercase text-muted fw-semibold d-flex align-items-center gap-1" style={{ fontSize: '0.7rem', letterSpacing: '0.04em' }}>
+                                                                {group.is_fallback && <i className="bi bi-compass text-primary"></i>}
+                                                                <span>{group.label}</span>
                                                             </div>
+                                                        )}
+                                                        <div className="list-group list-group-flush">
+                                                            {group.items.map((item) => (
+                                                                <button
+                                                                    key={item.key}
+                                                                    type="button"
+                                                                    className="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-2 px-3 border-0 rounded-3 my-1 gap-2"
+                                                                    onClick={() => handleSelectSuggestion(item)}
+                                                                >
+                                                                    <div className="d-flex align-items-center gap-2 min-w-0">
+                                                                        <div
+                                                                            className={`rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0 ${item.badge_class || 'bg-primary-subtle text-primary'}`}
+                                                                            style={{ width: '34px', height: '34px' }}
+                                                                        >
+                                                                            <i className={`bi ${item.icon || 'bi-search'}`}></i>
+                                                                        </div>
+                                                                        <div className="text-start min-w-0">
+                                                                            <div className="fw-semibold text-dark small text-truncate">
+                                                                                {item.title}
+                                                                            </div>
+                                                                            {item.subtitle && (
+                                                                                <div className="text-muted text-truncate" style={{ fontSize: '0.74rem' }}>
+                                                                                    {item.subtitle}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                    <span className={`badge rounded-pill flex-shrink-0 fw-semibold ${item.badge_class || 'bg-light text-secondary border'}`} style={{ fontSize: '0.7rem' }}>
+                                                                        {item.badge}
+                                                                    </span>
+                                                                </button>
+                                                            ))}
                                                         </div>
                                                     </div>
-                                                    <span className="badge bg-light text-secondary border small">
-                                                        {item.category}
-                                                    </span>
-                                                </button>
-                                            ))}
-                                        </div>
+                                                ))}
+                                            </div>
+                                        ) : suggestionsFetchedOnce ? (
+                                            <div className="py-4 px-3 text-center">
+                                                <div className="text-muted small mb-2">
+                                                    <i className="bi bi-search me-1"></i>
+                                                    {searchQuery.trim()
+                                                        ? `No matching ${CATEGORY_SUGGESTION_HEADINGS[primaryCategory] || 'results'} found for "${searchQuery.trim()}".`
+                                                        : `No active ${CATEGORY_SUGGESTION_HEADINGS[primaryCategory] || 'records'} listed yet.`}
+                                                </div>
+                                                {searchQuery.trim() && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-outline-primary rounded-pill px-3"
+                                                        onClick={handlePrimarySearchSubmit}
+                                                    >
+                                                        Search all for &ldquo;{searchQuery.trim()}&rdquo; &rarr;
+                                                    </button>
+                                                )}
+                                            </div>
+                                        ) : null}
                                     </div>
                                 )}
                             </div>

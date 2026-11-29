@@ -38,9 +38,60 @@ export default function FrontLayout({ children, title }) {
         }
     }, [userLocation]);
 
+    // Prevent browser back-button bfcache from showing stale authenticated pages after logout
+    useEffect(() => {
+        if (!auth?.user) return;
+
+        const isProtectedPath = () => {
+            const p = window.location.pathname || '';
+            return (
+                p.startsWith('/dashboard') ||
+                p.startsWith('/mycourses') ||
+                p.startsWith('/myfavouritecourses') ||
+                p.startsWith('/editprofile') ||
+                p.startsWith('/changepassword') ||
+                p.startsWith('/searchhistory')
+            );
+        };
+
+        const verifyUserSession = async () => {
+            try {
+                const res = await fetch('/auth/session-check', {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' },
+                });
+                const data = await res.json();
+                if (!data?.authenticated) {
+                    if (isProtectedPath()) {
+                        window.location.replace('/login');
+                    } else {
+                        window.location.reload();
+                    }
+                }
+            } catch {
+                if (isProtectedPath()) {
+                    window.location.replace('/login');
+                }
+            }
+        };
+
+        const handlePageShow = (event) => {
+            const navEntry = performance.getEntriesByType?.('navigation')?.[0];
+            if (event.persisted || navEntry?.type === 'back_forward') {
+                verifyUserSession();
+            }
+        };
+
+        window.addEventListener('pageshow', handlePageShow);
+        return () => window.removeEventListener('pageshow', handlePageShow);
+    }, [auth?.user]);
+
     const handleLogout = (e) => {
         e.preventDefault();
-        router.post('/logout');
+        closeAll();
+        router.post('/logout', {}, { replace: true });
     };
 
     const logoUrl = settings?.logo

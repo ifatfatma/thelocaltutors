@@ -18,10 +18,15 @@ class EnsureUserRole
         $user = $request->user();
 
         if (!$user) {
-            if ($request->expectsJson()) {
+            if ($request->expectsJson() && !$request->header('X-Inertia')) {
                 return response()->json(['message' => 'Unauthenticated.'], 401);
             }
-            return redirect()->route('front.login');
+            $isAdminArea = $request->is('admin') || $request->is('admin/*');
+            return redirect()
+                ->route($isAdminArea ? 'admin.login' : 'front.login')
+                ->with('error', $isAdminArea
+                    ? 'Your admin session has expired. Please sign in again.'
+                    : 'Your session has expired. Please sign in again.');
         }
 
         if (!self::userHasAnyRole($user, $roles)) {
