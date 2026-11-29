@@ -28,6 +28,9 @@ class Teacher extends Model
         'days',
         'qualification',
         'timings',
+        'hourly_rate',
+        'is_flying_tutor',
+        'preferred_areas',
         'teaching_mode',
         'experience',
         'subjects',
@@ -40,6 +43,11 @@ class Teacher extends Model
         'longitude',
         'whatsapp',
         'type',
+    ];
+
+    protected $casts = [
+        'hourly_rate' => 'float',
+        'is_flying_tutor' => 'boolean',
     ];
 
     protected $appends = ['qualification_name', 'teaching_mode_name', 'subject_names', 'board_names'];

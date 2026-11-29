@@ -108,6 +108,37 @@ export default function TeacherCard({
         teacher.teachermore?.timings ||
         '10 AM – 10 PM';
 
+    const rawHourlyRate =
+        teacher.hourly_rate !== undefined && teacher.hourly_rate !== null && teacher.hourly_rate !== ''
+            ? teacher.hourly_rate
+            : teacher.teachermore?.hourly_rate;
+    const numericHourlyRate =
+        rawHourlyRate !== undefined && rawHourlyRate !== null && rawHourlyRate !== ''
+            ? Number(rawHourlyRate)
+            : null;
+    const hasHourlyRate = numericHourlyRate !== null && !Number.isNaN(numericHourlyRate) && numericHourlyRate > 0;
+    const formattedHourlyRate = hasHourlyRate
+        ? `₹${Number.isInteger(numericHourlyRate) ? numericHourlyRate.toLocaleString('en-IN') : numericHourlyRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / hr`
+        : null;
+
+    const isFlyingTutor = Boolean(
+        teacher.is_flying_tutor === true ||
+        teacher.is_flying_tutor === 1 ||
+        teacher.is_flying_tutor === '1' ||
+        teacher.teachermore?.is_flying_tutor === true ||
+        teacher.teachermore?.is_flying_tutor === 1 ||
+        teacher.teachermore?.is_flying_tutor === '1'
+    );
+
+    const rawPreferredAreas = teacher.preferred_areas || teacher.teachermore?.preferred_areas || '';
+    const preferredAreasList = (Array.isArray(rawPreferredAreas)
+        ? rawPreferredAreas
+        : String(rawPreferredAreas).split(',')
+    )
+        .map((a) => String(a || '').trim())
+        .filter(Boolean);
+    const preferredAreasText = preferredAreasList.join(', ');
+
     const rawBio = teacher.description || teacher.teachermore?.description || '';
     const bio = cleanBioText(
         rawBio,
@@ -299,6 +330,35 @@ export default function TeacherCard({
                                 <i className="bi bi-award-fill text-warning"></i>
                                 {expText}
                             </span>
+
+                            {formattedHourlyRate && (
+                                <span
+                                    className="badge rounded-pill fw-bold px-2 py-1 text-success d-inline-flex align-items-center gap-1"
+                                    style={{
+                                        backgroundColor: '#ecfdf5',
+                                        border: '1px solid #86efac',
+                                        fontSize: '0.76rem',
+                                    }}
+                                >
+                                    <i className="bi bi-currency-rupee"></i>
+                                    {formattedHourlyRate.replace(/^₹/, '')}
+                                </span>
+                            )}
+
+                            {isFlyingTutor && (
+                                <span
+                                    className="badge rounded-pill fw-semibold px-2 py-1 d-inline-flex align-items-center gap-1"
+                                    style={{
+                                        backgroundColor: '#f3e8ff',
+                                        border: '1px solid #d8b4fe',
+                                        color: '#6b21a8',
+                                        fontSize: '0.76rem',
+                                    }}
+                                >
+                                    <i className="bi bi-send-fill"></i>
+                                    Flying Tutor
+                                </span>
+                            )}
                         </div>
 
                         {/* Ratings & Distance */}
@@ -450,6 +510,53 @@ export default function TeacherCard({
                                             </span>
                                         </div>
                                     </div>
+
+                                    {/* Hourly Tuition Fee */}
+                                    {formattedHourlyRate && (
+                                        <div className="d-flex align-items-start gap-2">
+                                            <div
+                                                className="rounded-3 d-flex align-items-center justify-content-center text-white flex-shrink-0 mt-1 shadow-2xs"
+                                                style={{ width: '28px', height: '28px', backgroundColor: '#059669' }}
+                                            >
+                                                <i className="bi bi-currency-rupee" style={{ fontSize: '0.86rem' }}></i>
+                                            </div>
+                                            <div className="flex-grow-1 min-w-0" style={{ fontSize: '0.84rem', lineHeight: '1.4' }}>
+                                                <span className="fw-bold text-dark me-1">Tuition Fee:</span>
+                                                <span className="text-success fw-bold">{formattedHourlyRate}</span>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Teaching Areas (Flying Tutor) */}
+                                    {isFlyingTutor && preferredAreasList.length > 0 && (
+                                        <div className="d-flex align-items-start gap-2">
+                                            <div
+                                                className="rounded-3 d-flex align-items-center justify-content-center text-white flex-shrink-0 mt-1 shadow-2xs"
+                                                style={{ width: '28px', height: '28px', backgroundColor: '#7c3aed' }}
+                                            >
+                                                <i className="bi bi-send-fill" style={{ fontSize: '0.78rem' }}></i>
+                                            </div>
+                                            <div className="flex-grow-1 min-w-0" style={{ fontSize: '0.84rem', lineHeight: '1.4' }}>
+                                                <span className="fw-bold text-dark me-1">Teaching Areas:</span>
+                                                <div className="d-flex flex-wrap gap-1 mt-1">
+                                                    {preferredAreasList.map((areaItem) => (
+                                                        <span
+                                                            key={areaItem}
+                                                            className="badge rounded-pill fw-semibold px-2 py-1"
+                                                            style={{
+                                                                backgroundColor: '#f3e8ff',
+                                                                color: '#6b21a8',
+                                                                border: '1px solid #d8b4fe',
+                                                                fontSize: '0.74rem',
+                                                            }}
+                                                        >
+                                                            {areaItem}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             ) : (
                                 /* Clean single-column layout with word wrapping (prevents overlapping) */
@@ -533,6 +640,40 @@ export default function TeacherCard({
                                             </span>
                                         </div>
                                     </div>
+
+                                    {/* Hourly Tuition Fee */}
+                                    {formattedHourlyRate && (
+                                        <div className="d-flex align-items-start gap-2">
+                                            <div
+                                                className="rounded-2 d-flex align-items-center justify-content-center text-white flex-shrink-0 mt-1 shadow-2xs"
+                                                style={{ width: '24px', height: '24px', backgroundColor: '#059669' }}
+                                            >
+                                                <i className="bi bi-currency-rupee" style={{ fontSize: '0.76rem' }}></i>
+                                            </div>
+                                            <div className="flex-grow-1 min-w-0" style={{ fontSize: '0.80rem', lineHeight: '1.35' }}>
+                                                <span className="fw-bold text-dark me-1">Fee:</span>
+                                                <span className="text-success fw-bold">{formattedHourlyRate}</span>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Teaching Areas (Flying Tutor) */}
+                                    {isFlyingTutor && preferredAreasText && (
+                                        <div className="d-flex align-items-start gap-2">
+                                            <div
+                                                className="rounded-2 d-flex align-items-center justify-content-center text-white flex-shrink-0 mt-1 shadow-2xs"
+                                                style={{ width: '24px', height: '24px', backgroundColor: '#7c3aed' }}
+                                            >
+                                                <i className="bi bi-send-fill" style={{ fontSize: '0.70rem' }}></i>
+                                            </div>
+                                            <div className="flex-grow-1 min-w-0" style={{ fontSize: '0.80rem', lineHeight: '1.35' }}>
+                                                <span className="fw-bold text-dark me-1">Teaching Areas:</span>
+                                                <span className="text-secondary fw-semibold" style={{ wordBreak: 'break-word', whiteSpace: 'normal' }}>
+                                                    {preferredAreasText}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>

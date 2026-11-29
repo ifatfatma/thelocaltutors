@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
+import PreferredAreasInput from '../../../Components/PreferredAreasInput';
 
 export default function Create() {
     const [form, setForm] = useState({
@@ -11,6 +12,9 @@ export default function Create() {
         password: '',
         is_active: '1',
         type: 'teacher',
+        hourly_rate: '',
+        is_flying_tutor: false,
+        preferred_areas: '',
     });
     const [image, setImage] = useState(null);
     const [errors, setErrors] = useState({});
@@ -18,7 +22,13 @@ export default function Create() {
     const handleSubmit = (e) => {
         e.preventDefault();
         const data = new FormData();
-        Object.keys(form).forEach((k) => data.append(k, form[k]));
+        Object.keys(form).forEach((k) => {
+            if (typeof form[k] === 'boolean') {
+                data.append(k, form[k] ? '1' : '0');
+            } else {
+                data.append(k, form[k] ?? '');
+            }
+        });
         if (image) data.append('image', image);
 
         router.post('/admin/teacher', data, {
@@ -113,6 +123,51 @@ export default function Create() {
                                 className="form-control"
                                 onChange={(e) => setImage(e.target.files[0])}
                             />
+                        </div>
+
+                        <div className="col-md-6">
+                            <label className="form-label fw-semibold">Hourly Tuition Fee (₹ / hour)</label>
+                            <div className="input-group">
+                                <span className="input-group-text">₹</span>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    className={`form-control ${errors.hourly_rate ? 'is-invalid' : ''}`}
+                                    placeholder="e.g. 300"
+                                    value={form.hourly_rate}
+                                    onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })}
+                                />
+                                <span className="input-group-text">/ hr</span>
+                            </div>
+                            {errors.hourly_rate && <div className="invalid-feedback d-block">{errors.hourly_rate}</div>}
+                        </div>
+
+                        <div className="col-12">
+                            <div className="p-3 bg-light rounded-3 border">
+                                <div className="form-check form-switch mb-2">
+                                    <input
+                                        className="form-check-input"
+                                        type="checkbox"
+                                        role="switch"
+                                        id="adminCreateFlyingTutor"
+                                        checked={Boolean(form.is_flying_tutor)}
+                                        onChange={(e) => setForm({ ...form, is_flying_tutor: e.target.checked })}
+                                    />
+                                    <label className="form-check-label fw-semibold" htmlFor="adminCreateFlyingTutor">
+                                        Available as Flying / Home-Visit Tutor
+                                    </label>
+                                </div>
+                                <label className="form-label small fw-semibold text-secondary mb-1">
+                                    Preferred Teaching Areas / Localities
+                                </label>
+                                <PreferredAreasInput
+                                    id="admin-create-preferred-areas"
+                                    value={form.preferred_areas}
+                                    onChange={(val) => setForm({ ...form, preferred_areas: val })}
+                                    error={errors.preferred_areas}
+                                />
+                            </div>
                         </div>
                     </div>
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
 import IndiaLocationSelector from '../../../Components/IndiaLocationSelector';
+import PreferredAreasInput from '../../../Components/PreferredAreasInput';
 import MapLocationPicker from '../../../components/MapLocationPicker';
 import axios from 'axios';
 
@@ -32,6 +33,11 @@ export default function UpdateMore({
         latitude: teacher?.latitude || '',
         longitude: teacher?.longitude || '',
         timings: teacher?.timings || '',
+        hourly_rate: teacher?.hourly_rate !== null && teacher?.hourly_rate !== undefined && teacher?.hourly_rate !== ''
+            ? String(Number(teacher.hourly_rate))
+            : '',
+        is_flying_tutor: Boolean(teacher?.is_flying_tutor),
+        preferred_areas: teacher?.preferred_areas || '',
         qualification: teacher?.qualification
             ? (Array.isArray(teacher.qualification) ? teacher.qualification : teacher.qualification.split(',').map(s => s.trim()))
             : [],
@@ -269,6 +275,50 @@ export default function UpdateMore({
                                 placeholder="e.g. 4 PM - 8 PM"
                                 value={form.timings}
                                 onChange={(e) => setForm({ ...form, timings: e.target.value })}
+                            />
+                        </div>
+
+                        <div className="col-md-4">
+                            <label className="form-label fw-semibold">Hourly Tuition Fee (₹ / hour)</label>
+                            <div className="input-group">
+                                <span className="input-group-text">₹</span>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    className="form-control"
+                                    placeholder="e.g. 300"
+                                    value={form.hourly_rate}
+                                    onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })}
+                                />
+                                <span className="input-group-text">/ hr</span>
+                            </div>
+                        </div>
+
+                        <div className="col-md-8 d-flex align-items-end">
+                            <div className="p-2 px-3 bg-light rounded-3 border w-100">
+                                <div className="form-check form-switch mb-0">
+                                    <input
+                                        className="form-check-input"
+                                        type="checkbox"
+                                        role="switch"
+                                        id="adminUpdateMoreFlyingTutor"
+                                        checked={Boolean(form.is_flying_tutor)}
+                                        onChange={(e) => setForm({ ...form, is_flying_tutor: e.target.checked })}
+                                    />
+                                    <label className="form-check-label fw-semibold" htmlFor="adminUpdateMoreFlyingTutor">
+                                        Available as Flying / Home-Visit Tutor (Travel to Student&apos;s Location)
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="col-12">
+                            <label className="form-label fw-semibold">Preferred Teaching Areas / Localities</label>
+                            <PreferredAreasInput
+                                id="admin-updatemore-preferred-areas"
+                                value={form.preferred_areas}
+                                onChange={(val) => setForm({ ...form, preferred_areas: val })}
                             />
                         </div>
 
