@@ -10,6 +10,7 @@ import axios from 'axios';
 export default function EditProfile({
     userdetails = {},
     teacherdetails = {},
+    studentprofile = {},
     addressIncomplete = false,
     resolvedAddress = {},
     states = [],
@@ -27,6 +28,10 @@ export default function EditProfile({
         auth?.user?.is_admin || (auth?.user?.type || '').toLowerCase() === 'admin'
     );
     const isInstitution = Boolean(auth?.user?.is_institution);
+    const isStudent = Boolean(
+        !isTeacher && !isAdmin && !isInstitution &&
+        (auth?.user?.is_student || (auth?.user?.type || '').toLowerCase() === 'student')
+    );
     const requiresFullAddress = !isAdmin && !isInstitution;
 
     const [form, setForm] = useState({
@@ -66,6 +71,49 @@ export default function EditProfile({
         days: teacherdetails?.days
             ? (Array.isArray(teacherdetails.days) ? teacherdetails.days : teacherdetails.days.split(',').map(s => s.trim()))
             : [],
+        // Student Profile Fields
+        student_gender: studentprofile?.gender || '',
+        date_of_birth: studentprofile?.date_of_birth ? String(studentprofile.date_of_birth).slice(0, 10) : '',
+        guardian_name: studentprofile?.guardian_name || '',
+        guardian_phone: studentprofile?.guardian_phone || '',
+        school_college_name: studentprofile?.school_college_name || '',
+        current_class_or_course: (() => {
+            const val = (studentprofile?.current_class_or_course || '').trim();
+            if (!val) return '';
+            const predefinedClasses = [
+                'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6',
+                'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12',
+                'B.Sc', 'B.Com', 'B.A', 'B.Tech / B.E', 'BCA / BBA',
+                'M.Sc / M.Com / M.A', 'MBA / MCA / M.Tech',
+                'Competitive Exam (JEE / NEET)', 'Competitive Exam (UPSC / SSC / Banking)',
+                'Working Professional', 'Other',
+            ];
+            return predefinedClasses.includes(val) ? val : 'Other';
+        })(),
+        other_class_or_course: (() => {
+            const val = (studentprofile?.current_class_or_course || '').trim();
+            if (!val) return '';
+            const predefinedClasses = [
+                'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6',
+                'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12',
+                'B.Sc', 'B.Com', 'B.A', 'B.Tech / B.E', 'BCA / BBA',
+                'M.Sc / M.Com / M.A', 'MBA / MCA / M.Tech',
+                'Competitive Exam (JEE / NEET)', 'Competitive Exam (UPSC / SSC / Banking)',
+                'Working Professional', 'Other',
+            ];
+            return predefinedClasses.includes(val) ? '' : val;
+        })(),
+        board_or_university: studentprofile?.board_or_university || '',
+        subjects_needed: studentprofile?.subjects_needed
+            ? (Array.isArray(studentprofile.subjects_needed)
+                ? studentprofile.subjects_needed
+                : String(studentprofile.subjects_needed).split(',').map(s => s.trim()).filter(Boolean))
+            : [],
+        learning_goal: studentprofile?.learning_goal || '',
+        preferred_mode: studentprofile?.preferred_mode || '',
+        preferred_timings: studentprofile?.preferred_timings || '',
+        preferred_tutor_gender: studentprofile?.preferred_tutor_gender || 'Any',
+        learning_notes: studentprofile?.learning_notes || '',
     });
 
     const [imageFile, setImageFile] = useState(null);
@@ -243,6 +291,15 @@ export default function EditProfile({
     const [showOtherBoards, setShowOtherBoards] = useState(!!initialOtherBoard);
     const [otherBoards, setOtherBoards] = useState(initialOtherBoard);
 
+    const initialOtherStudentSubj = getInitialOther(
+        studentprofile?.subjects_needed
+            ? String(studentprofile.subjects_needed).split(',').map(s => s.trim()).filter(Boolean)
+            : [],
+        subjects
+    );
+    const [showOtherStudentSubjects, setShowOtherStudentSubjects] = useState(!!initialOtherStudentSubj);
+    const [otherStudentSubjects, setOtherStudentSubjects] = useState(initialOtherStudentSubj);
+
     const handleDetectServingLocation = () => {
         if (!navigator.geolocation) {
             setLocationStatus({
@@ -379,13 +436,27 @@ export default function EditProfile({
         const finalQualification = mergeWithOther(form.qualification, showOtherQualification, otherQualification, qualifications);
         const finalSubjects = mergeWithOther(form.subjects, showOtherSubjects, otherSubjects, subjects);
         const finalBoard = mergeWithOther(form.board, showOtherBoards, otherBoards, boards);
+        const finalStudentSubjects = mergeWithOther(
+            form.subjects_needed || [],
+            showOtherStudentSubjects,
+            otherStudentSubjects,
+            subjects
+        );
+
+        const resolvedClassOrCourse =
+            form.current_class_or_course === 'Other'
+                ? (form.other_class_or_course || '').trim() || 'Other'
+                : form.current_class_or_course;
 
         const submissionData = {
             ...form,
+            current_class_or_course: resolvedClassOrCourse,
             qualification: finalQualification,
             subjects: finalSubjects,
             board: finalBoard,
+            subjects_needed: finalStudentSubjects.join(', '),
         };
+        delete submissionData.other_class_or_course;
 
         const formData = new FormData();
         Object.keys(submissionData).forEach((k) => {
@@ -884,6 +955,347 @@ export default function EditProfile({
                                                     />
                                                 </div>
                                             )}
+                                        </div>
+                                    </>
+                                )}
+
+                                {isStudent && (
+                                    <>
+                                        {/* Student Card Section 1: Academic Background */}
+                                        <h5 className="fw-bold text-dark border-bottom pb-2 mb-3 mt-4 d-flex align-items-center gap-2">
+                                            <i className="bi bi-mortarboard-fill text-primary"></i>
+                                            <span>Academic Background</span>
+                                        </h5>
+                                        <p className="text-muted small mb-3">
+                                            Share your current class, board, and subjects so tutors can understand your syllabus and learning goals before a demo class.
+                                        </p>
+
+                                        <div className="p-3 p-md-4 bg-light bg-opacity-50 border rounded-4 mb-4">
+                                            <div className="row g-3">
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Current Class / Course
+                                                    </label>
+                                                    <select
+                                                        className={`form-select ${fieldErrors.current_class_or_course ? 'is-invalid' : ''}`}
+                                                        value={form.current_class_or_course}
+                                                        onChange={(e) => setForm({ ...form, current_class_or_course: e.target.value })}
+                                                    >
+                                                        <option value="">Select Class / Course</option>
+                                                        <optgroup label="School Classes">
+                                                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((cls) => (
+                                                                <option key={cls} value={`Class ${cls}`}>Class {cls}</option>
+                                                            ))}
+                                                        </optgroup>
+                                                        <optgroup label="Undergraduate &amp; Postgraduate">
+                                                            <option value="B.Sc">B.Sc</option>
+                                                            <option value="B.Com">B.Com</option>
+                                                            <option value="B.A">B.A</option>
+                                                            <option value="B.Tech / B.E">B.Tech / B.E</option>
+                                                            <option value="BCA / BBA">BCA / BBA</option>
+                                                            <option value="M.Sc / M.Com / M.A">M.Sc / M.Com / M.A</option>
+                                                            <option value="MBA / MCA / M.Tech">MBA / MCA / M.Tech</option>
+                                                        </optgroup>
+                                                        <optgroup label="Exams &amp; Professionals">
+                                                            <option value="Competitive Exam (JEE / NEET)">Competitive Exam (JEE / NEET)</option>
+                                                            <option value="Competitive Exam (UPSC / SSC / Banking)">Competitive Exam (UPSC / SSC / Banking)</option>
+                                                            <option value="Working Professional">Working Professional</option>
+                                                            <option value="Other">Other</option>
+                                                        </optgroup>
+                                                    </select>
+                                                    {form.current_class_or_course === 'Other' && (
+                                                        <input
+                                                            type="text"
+                                                            className="form-control form-control-sm mt-2"
+                                                            placeholder="Specify your class / course (e.g. Diploma, LLB, CA, IELTS)"
+                                                            value={form.other_class_or_course}
+                                                            onChange={(e) => setForm({ ...form, other_class_or_course: e.target.value })}
+                                                        />
+                                                    )}
+                                                    {fieldErrors.current_class_or_course && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.current_class_or_course[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Board / University
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        list="student-board-university-list"
+                                                        className={`form-control ${fieldErrors.board_or_university ? 'is-invalid' : ''}`}
+                                                        placeholder="e.g. CBSE, ICSE, WBBSE, Calcutta University"
+                                                        value={form.board_or_university}
+                                                        onChange={(e) => setForm({ ...form, board_or_university: e.target.value })}
+                                                    />
+                                                    <datalist id="student-board-university-list">
+                                                        <option value="CBSE" />
+                                                        <option value="ICSE" />
+                                                        <option value="ISC" />
+                                                        <option value="WBBSE" />
+                                                        <option value="WBCHSE" />
+                                                        <option value="State Board" />
+                                                        <option value="IB" />
+                                                        <option value="IGCSE" />
+                                                        <option value="NIOS" />
+                                                        <option value="Calcutta University" />
+                                                        <option value="Jadavpur University" />
+                                                        <option value="MAKAUT" />
+                                                        <option value="Delhi University" />
+                                                        {boards.map((b) => (
+                                                            <option key={b.id} value={b.name} />
+                                                        ))}
+                                                    </datalist>
+                                                    {fieldErrors.board_or_university && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.board_or_university[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Learning Goal
+                                                    </label>
+                                                    <select
+                                                        className={`form-select ${fieldErrors.learning_goal ? 'is-invalid' : ''}`}
+                                                        value={form.learning_goal}
+                                                        onChange={(e) => setForm({ ...form, learning_goal: e.target.value })}
+                                                    >
+                                                        <option value="">Select Learning Goal</option>
+                                                        <option value="Regular Academic Support">Regular Academic Support</option>
+                                                        <option value="Board Exam Preparation">Board Exam Preparation</option>
+                                                        <option value="Competitive Entrance">Competitive Entrance</option>
+                                                        <option value="Concept Building & Doubt Clearing">Concept Building &amp; Doubt Clearing</option>
+                                                        <option value="Skill Development">Skill Development</option>
+                                                        <option value="Exam Revision / Crash Course">Exam Revision / Crash Course</option>
+                                                    </select>
+                                                    {fieldErrors.learning_goal && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.learning_goal[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-12">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        School / College / Institute Name
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        className={`form-control ${fieldErrors.school_college_name ? 'is-invalid' : ''}`}
+                                                        placeholder="e.g. Delhi Public School, St. Xavier's College, Loreto House"
+                                                        value={form.school_college_name}
+                                                        onChange={(e) => setForm({ ...form, school_college_name: e.target.value })}
+                                                    />
+                                                    {fieldErrors.school_college_name && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.school_college_name[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-12">
+                                                    <label className="form-label small fw-semibold text-secondary d-block">
+                                                        Subjects Needed (Select all that apply)
+                                                    </label>
+                                                    <div className="d-flex flex-wrap gap-2">
+                                                        {subjects.map((sub) => {
+                                                            const subName = String(sub.name || '').trim();
+                                                            const isChecked = (form.subjects_needed || []).some(
+                                                                (item) => String(item).trim().toLowerCase() === subName.toLowerCase()
+                                                            );
+                                                            return (
+                                                                <label
+                                                                    key={sub.id}
+                                                                    className={`btn btn-sm rounded-pill px-3 py-1 border ${
+                                                                        isChecked ? 'btn-primary text-white' : 'btn-light text-secondary'
+                                                                    }`}
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        className="d-none"
+                                                                        checked={isChecked}
+                                                                        onChange={() => handleMultiSelect('subjects_needed', subName)}
+                                                                    />
+                                                                    <i className={`bi ${isChecked ? 'bi-check2' : 'bi-plus'} me-1`}></i>
+                                                                    {subName}
+                                                                </label>
+                                                            );
+                                                        })}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowOtherStudentSubjects(!showOtherStudentSubjects)}
+                                                            className={`btn btn-sm rounded-pill px-3 py-1 border ${
+                                                                showOtherStudentSubjects ? 'btn-primary text-white' : 'btn-light text-secondary'
+                                                            }`}
+                                                        >
+                                                            <i className={`bi ${showOtherStudentSubjects ? 'bi-check2' : 'bi-plus'} me-1`}></i>
+                                                            Other
+                                                        </button>
+                                                    </div>
+                                                    {showOtherStudentSubjects && (
+                                                        <div className="mt-2">
+                                                            <input
+                                                                type="text"
+                                                                className="form-control form-control-sm"
+                                                                placeholder="Enter additional subjects, e.g. Computer Science, Accountancy, Spoken English (comma-separated)"
+                                                                value={otherStudentSubjects}
+                                                                onChange={(e) => setOtherStudentSubjects(e.target.value)}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Student Card Section 2: Tuition Preferences & Guardian Details */}
+                                        <h5 className="fw-bold text-dark border-bottom pb-2 mb-3 mt-4 d-flex align-items-center gap-2">
+                                            <i className="bi bi-sliders text-primary"></i>
+                                            <span>Tuition Preferences &amp; Guardian Details</span>
+                                        </h5>
+                                        <p className="text-muted small mb-3">
+                                            Let tutors know your preferred mode, schedule, and parent/guardian contact (optional for school students).
+                                        </p>
+
+                                        <div className="p-3 p-md-4 bg-light bg-opacity-50 border rounded-4 mb-4">
+                                            <div className="row g-3">
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Preferred Mode
+                                                    </label>
+                                                    <select
+                                                        className={`form-select ${fieldErrors.preferred_mode ? 'is-invalid' : ''}`}
+                                                        value={form.preferred_mode}
+                                                        onChange={(e) => setForm({ ...form, preferred_mode: e.target.value })}
+                                                    >
+                                                        <option value="">Select Preferred Mode</option>
+                                                        <option value="Home Tuition">Home Tuition (Tutor visits student)</option>
+                                                        <option value="Online">Online (1-on-1 Live)</option>
+                                                        <option value="At Tutor's Place">At Tutor&apos;s Place</option>
+                                                        <option value="Hybrid / Both">Hybrid / Both (Home &amp; Online)</option>
+                                                    </select>
+                                                    {fieldErrors.preferred_mode && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.preferred_mode[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Preferred Timings
+                                                    </label>
+                                                    <select
+                                                        className={`form-select ${fieldErrors.preferred_timings ? 'is-invalid' : ''}`}
+                                                        value={form.preferred_timings}
+                                                        onChange={(e) => setForm({ ...form, preferred_timings: e.target.value })}
+                                                    >
+                                                        <option value="">Select Preferred Timings</option>
+                                                        <option value="Morning">Morning (7 AM – 12 PM)</option>
+                                                        <option value="Afternoon">Afternoon (12 PM – 4 PM)</option>
+                                                        <option value="Evening">Evening (4 PM – 9 PM)</option>
+                                                        <option value="Weekend">Weekend Only (Sat – Sun)</option>
+                                                        <option value="Flexible">Flexible</option>
+                                                    </select>
+                                                    {fieldErrors.preferred_timings && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.preferred_timings[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-4">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Preferred Tutor Gender
+                                                    </label>
+                                                    <select
+                                                        className={`form-select ${fieldErrors.preferred_tutor_gender ? 'is-invalid' : ''}`}
+                                                        value={form.preferred_tutor_gender}
+                                                        onChange={(e) => setForm({ ...form, preferred_tutor_gender: e.target.value })}
+                                                    >
+                                                        <option value="Any">Any</option>
+                                                        <option value="Male">Male</option>
+                                                        <option value="Female">Female</option>
+                                                    </select>
+                                                    {fieldErrors.preferred_tutor_gender && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.preferred_tutor_gender[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-6">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Student Gender
+                                                    </label>
+                                                    <select
+                                                        className={`form-select ${fieldErrors.student_gender ? 'is-invalid' : ''}`}
+                                                        value={form.student_gender}
+                                                        onChange={(e) => setForm({ ...form, student_gender: e.target.value })}
+                                                    >
+                                                        <option value="">Prefer not to say</option>
+                                                        <option value="Male">Male</option>
+                                                        <option value="Female">Female</option>
+                                                        <option value="Other">Other</option>
+                                                    </select>
+                                                    {fieldErrors.student_gender && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.student_gender[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-6">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Date of Birth (Optional)
+                                                    </label>
+                                                    <input
+                                                        type="date"
+                                                        className={`form-control ${fieldErrors.date_of_birth ? 'is-invalid' : ''}`}
+                                                        value={form.date_of_birth}
+                                                        onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })}
+                                                    />
+                                                    {fieldErrors.date_of_birth && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.date_of_birth[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-6">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Parent / Guardian Name (Optional)
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        className={`form-control ${fieldErrors.guardian_name ? 'is-invalid' : ''}`}
+                                                        placeholder="For school students (e.g. Father / Mother name)"
+                                                        value={form.guardian_name}
+                                                        onChange={(e) => setForm({ ...form, guardian_name: e.target.value })}
+                                                    />
+                                                    {fieldErrors.guardian_name && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.guardian_name[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-md-6">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Parent / Guardian Phone (Optional)
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        className={`form-control ${fieldErrors.guardian_phone ? 'is-invalid' : ''}`}
+                                                        placeholder="10-digit parent / guardian contact number"
+                                                        value={form.guardian_phone}
+                                                        onChange={(e) => setForm({ ...form, guardian_phone: e.target.value })}
+                                                    />
+                                                    {fieldErrors.guardian_phone && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.guardian_phone[0]}</div>
+                                                    )}
+                                                </div>
+
+                                                <div className="col-12">
+                                                    <label className="form-label small fw-semibold text-secondary">
+                                                        Additional Learning Notes
+                                                    </label>
+                                                    <textarea
+                                                        rows="3"
+                                                        className={`form-control ${fieldErrors.learning_notes ? 'is-invalid' : ''}`}
+                                                        placeholder="Mention weak topics, upcoming exam dates, preferred language of instruction, or any special learning requirements..."
+                                                        value={form.learning_notes}
+                                                        onChange={(e) => setForm({ ...form, learning_notes: e.target.value })}
+                                                    />
+                                                    {fieldErrors.learning_notes && (
+                                                        <div className="invalid-feedback d-block">{fieldErrors.learning_notes[0]}</div>
+                                                    )}
+                                                </div>
+                                            </div>
                                         </div>
                                     </>
                                 )}

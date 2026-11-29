@@ -51,6 +51,12 @@ export default function Index({ users }) {
                                                     style={{ width: '36px', height: '36px', objectFit: 'cover' }}
                                                 />
                                                 <span className="fw-semibold text-dark">{u.name}</span>
+                                                {u.student_profile?.current_class_or_course && (
+                                                    <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle small">
+                                                        {u.student_profile.current_class_or_course}
+                                                        {u.student_profile.board_or_university ? ` • ${u.student_profile.board_or_university}` : ''}
+                                                    </span>
+                                                )}
                                             </div>
                                         </td>
                                         <td className="small text-muted">{u.email || '--'}</td>
@@ -71,6 +77,13 @@ export default function Index({ users }) {
                                         </td>
                                         <td className="text-end">
                                             <div className="d-flex justify-content-end gap-2">
+                                                <Link
+                                                    href={`/admin/users/${u.id}`}
+                                                    className="btn btn-sm btn-outline-secondary"
+                                                    title="View User / Student Profile"
+                                                >
+                                                    <i className="bi bi-eye"></i>
+                                                </Link>
                                                 <Link
                                                     href={`/admin/users/${u.id}/edit`}
                                                     className="btn btn-sm btn-outline-primary"

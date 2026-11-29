@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, useForm, router } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import Pagination from '../../Components/Pagination';
+import StudentProfileSummaryCard from '../../Components/StudentProfileSummaryCard';
 import RichTextEditor from '../../components/RichTextEditor';
 import { cleanExcerpt } from '../../Utils/text';
 
@@ -19,6 +20,7 @@ export default function TeacherCourses({
     const [activeTab, setActiveTab] = useState('courses'); // 'courses' | 'enrollments'
     const [enrollmentSearch, setEnrollmentSearch] = useState('');
     const [statusUpdatingId, setStatusUpdatingId] = useState(null);
+    const [selectedStudent, setSelectedStudent] = useState(null);
 
     const [showModal, setShowModal] = useState(false);
     const [editingCourse, setEditingCourse] = useState(null);
@@ -659,6 +661,27 @@ export default function TeacherCourses({
                                                                         </a>
                                                                     </div>
                                                                 )}
+                                                                {(student.student_profile?.current_class_or_course || student.student_profile?.preferred_mode || student.area || student.city) && (
+                                                                    <div className="d-flex flex-wrap gap-1 mt-1">
+                                                                        {student.student_profile?.current_class_or_course && (
+                                                                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '0.7rem' }}>
+                                                                                {student.student_profile.current_class_or_course}
+                                                                                {student.student_profile.board_or_university ? ` (${student.student_profile.board_or_university})` : ''}
+                                                                            </span>
+                                                                        )}
+                                                                        {student.student_profile?.preferred_mode && (
+                                                                            <span className="badge bg-light text-secondary border" style={{ fontSize: '0.7rem' }}>
+                                                                                {student.student_profile.preferred_mode}
+                                                                            </span>
+                                                                        )}
+                                                                        {(student.area || student.city) && (
+                                                                            <span className="badge bg-light text-secondary border" style={{ fontSize: '0.7rem' }}>
+                                                                                <i className="bi bi-geo-alt me-1"></i>
+                                                                                {[student.area, student.city].filter(Boolean).join(', ')}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     </td>
@@ -729,6 +752,14 @@ export default function TeacherCourses({
 
                                                     <td className="text-end pe-4">
                                                         <div className="d-flex align-items-center justify-content-end gap-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSelectedStudent(student)}
+                                                                className="btn btn-sm btn-outline-info rounded-pill px-2 py-1 shadow-2xs"
+                                                                title="View Student Academic Profile & Preferences"
+                                                            >
+                                                                <i className="bi bi-person-vcard me-1"></i>Profile
+                                                            </button>
                                                             {cleanPhone ? (
                                                                 <>
                                                                     <a
@@ -769,6 +800,44 @@ export default function TeacherCourses({
                     </div>
                 )}
             </div>
+
+            {/* Student Academic Profile & Preferences Modal */}
+            {selectedStudent && (
+                <div
+                    className="modal show d-block"
+                    tabIndex="-1"
+                    role="dialog"
+                    style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)', zIndex: 1060 }}
+                    onClick={() => setSelectedStudent(null)}
+                >
+                    <div
+                        className="modal-dialog modal-dialog-centered modal-lg my-4"
+                        role="document"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+                            <div className="modal-header bg-white border-bottom py-3 px-4">
+                                <h5 className="modal-title fw-bold text-dark">
+                                    <i className="bi bi-person-vcard text-primary me-2"></i>
+                                    Student Profile &amp; Learning Requirements
+                                </h5>
+                                <button
+                                    type="button"
+                                    className="btn-close"
+                                    onClick={() => setSelectedStudent(null)}
+                                    aria-label="Close"
+                                />
+                            </div>
+                            <div className="modal-body p-3 p-md-4 bg-light-subtle">
+                                <StudentProfileSummaryCard
+                                    student={selectedStudent}
+                                    profile={selectedStudent?.student_profile}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Course Create & Edit Modal */}
             {showModal && (

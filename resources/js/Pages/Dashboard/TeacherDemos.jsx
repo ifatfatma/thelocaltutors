@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { Head, Link, useForm, router } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import Pagination from '../../components/Pagination';
+import StudentProfileSummaryCard from '../../Components/StudentProfileSummaryCard';
 
-export default function TeacherDemos({ demos, teacher }) {
+export default function TeacherDemos({ demos, teacher, demoRequests = [] }) {
     const list = demos?.data || demos || [];
+    const requestsList = Array.isArray(demoRequests) ? demoRequests : [];
 
     const { data, setData, post, processing, errors, reset } = useForm({
         title: '',
@@ -294,6 +296,68 @@ export default function TeacherDemos({ demos, teacher }) {
 
                             <Pagination links={demos?.links} />
                         </div>
+
+                        {/* Student Demo Requests & Bookings with Academic Background */}
+                        {requestsList.length > 0 && (
+                            <div className="card border-0 shadow-sm rounded-4 p-4 mt-4">
+                                <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                                    <h5 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                        <i className="bi bi-people-fill text-primary"></i>
+                                        <span>Student Demo Requests &amp; Bookings ({requestsList.length})</span>
+                                    </h5>
+                                </div>
+
+                                <div className="d-flex flex-column gap-3">
+                                    {requestsList.map((req) => {
+                                        const matchedStudent = req.matched_student || null;
+                                        return (
+                                            <div key={req.id} className="p-3 rounded-3 border bg-light-subtle">
+                                                <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                                    <div>
+                                                        <div className="fw-bold text-dark">
+                                                            {req.student_name || matchedStudent?.name || 'Student'}
+                                                        </div>
+                                                        <div className="small text-muted">
+                                                            Demo: <strong className="text-dark">{req.teacher_demo?.title || 'Recorded Demo'}</strong>
+                                                            {req.preferred_schedule ? ` • Preferred Schedule: ${req.preferred_schedule}` : ''}
+                                                        </div>
+                                                    </div>
+                                                    <span
+                                                        className={`badge rounded-pill px-2 py-1 ${
+                                                            req.status === 'booking_requested'
+                                                                ? 'bg-success text-white'
+                                                                : req.status === 'watched'
+                                                                ? 'bg-info-subtle text-info-emphasis border border-info-subtle'
+                                                                : 'bg-primary-subtle text-primary border border-primary-subtle'
+                                                        }`}
+                                                    >
+                                                        {req.status === 'booking_requested'
+                                                            ? 'Booking Requested'
+                                                            : req.status === 'watched'
+                                                            ? 'Demo Watched'
+                                                            : 'Demo Shared'}
+                                                    </span>
+                                                </div>
+
+                                                {req.student_notes && (
+                                                    <div className="small text-dark bg-white p-2 rounded-2 border mb-2">
+                                                        <strong>Student Booking Note:</strong> {req.student_notes}
+                                                    </div>
+                                                )}
+
+                                                {matchedStudent && (
+                                                    <StudentProfileSummaryCard
+                                                        student={matchedStudent}
+                                                        profile={matchedStudent?.student_profile}
+                                                        title="Student Academic Background & Preferences"
+                                                    />
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

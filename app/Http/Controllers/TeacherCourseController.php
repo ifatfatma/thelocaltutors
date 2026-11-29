@@ -47,7 +47,7 @@ class TeacherCourseController extends Controller
 
         // Retrieve full list of students enrolled in this teacher's courses
         $enrolledStudents = enrollCourse::whereIn('course_id', $allCourseIds)
-            ->with(['user', 'course'])
+            ->with(['user.studentProfile', 'course'])
             ->latest('id')
             ->get();
 

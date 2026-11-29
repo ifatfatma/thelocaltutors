@@ -18,6 +18,63 @@ class TeacherDemoController extends Controller
     /**
      * Teacher portal: List demos submitted by current user/teacher
      */
+    private function attachMatchedStudents($sharesCollection)
+    {
+        $emails = [];
+        $phones = [];
+        foreach ($sharesCollection as $share) {
+            $email = strtolower(trim((string)($share->student_email ?? '')));
+            if ($email !== '') {
+                $emails[] = $email;
+            }
+            $digits = preg_replace('/\D+/', '', (string)($share->student_phone ?? ''));
+            if (strlen($digits) >= 10) {
+                $phones[] = substr($digits, -10);
+                $phones[] = $digits;
+            }
+        }
+
+        $emails = array_values(array_unique($emails));
+        $phones = array_values(array_unique($phones));
+
+        $matchedUsers = collect();
+        if (!empty($emails) || !empty($phones)) {
+            $matchedUsers = \App\Models\User::with('studentProfile')
+                ->where(function ($q) use ($emails, $phones) {
+                    if (!empty($emails)) {
+                        $q->whereIn('email', $emails);
+                    }
+                    if (!empty($phones)) {
+                        $q->orWhereIn('mobile', $phones);
+                    }
+                })
+                ->get();
+        }
+
+        $byEmail = [];
+        $byPhone = [];
+        foreach ($matchedUsers as $u) {
+            if (!empty($u->email)) {
+                $byEmail[strtolower(trim((string)$u->email))] = $u;
+            }
+            $uDigits = preg_replace('/\D+/', '', (string)($u->mobile ?? ''));
+            if (strlen($uDigits) >= 10) {
+                $byPhone[substr($uDigits, -10)] = $u;
+            }
+        }
+
+        foreach ($sharesCollection as $share) {
+            $email = strtolower(trim((string)($share->student_email ?? '')));
+            $digits = preg_replace('/\D+/', '', (string)($share->student_phone ?? ''));
+            $phoneKey = strlen($digits) >= 10 ? substr($digits, -10) : '';
+            $share->matched_student = ($email !== '' && isset($byEmail[$email]))
+                ? $byEmail[$email]
+                : ($phoneKey !== '' && isset($byPhone[$phoneKey]) ? $byPhone[$phoneKey] : null);
+        }
+
+        return $sharesCollection;
+    }
+
     public function teacherIndex()
     {
         $userId = Auth::id();
@@ -26,10 +83,20 @@ class TeacherDemoController extends Controller
             ->paginate(10);
 
         $teacher = Teacher::where('user_id', $userId)->first();
+        $allTeacherDemoIds = TeacherDemo::where('user_id', $userId)->pluck('id');
+        $demoRequests = $allTeacherDemoIds->isNotEmpty()
+            ? $this->attachMatchedStudents(
+                DemoShare::whereIn('teacher_demo_id', $allTeacherDemoIds)
+                    ->with('teacherDemo')
+                    ->latest()
+                    ->get()
+            )
+            : collect();
 
         return Inertia::render('Dashboard/TeacherDemos', [
             'demos' => $demos,
             'teacher' => $teacher,
+            'demoRequests' => $demoRequests,
         ]);
     }
 
@@ -223,6 +290,7 @@ class TeacherDemoController extends Controller
         }
 
         $shares = $query->paginate(15)->withQueryString();
+        $this->attachMatchedStudents($shares->getCollection());
         $approvedDemos = TeacherDemo::with('user')->where('status', 'approved')->get();
 
         return Inertia::render('Admin/DemoShares/Index', [
