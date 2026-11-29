@@ -131,11 +131,17 @@ export default function InstitutionFormFields({
                 </div>
 
                 <div className="col-md-8">
-                    <label className="form-label small fw-semibold text-secondary">Institution Name *</label>
+                    <label className="form-label small fw-semibold text-secondary">
+                        {form.institution_type === 'university' ? 'University Name *' : 'Institution Name *'}
+                    </label>
                     <input
                         type="text"
                         className={`form-control ${errors.name ? 'is-invalid' : ''}`}
-                        placeholder="e.g. Apex IIT-JEE & NEET Academy / St. Xavier's High School"
+                        placeholder={
+                            form.institution_type === 'university'
+                                ? 'e.g. University of Calcutta / Jadavpur University'
+                                : "e.g. Apex IIT-JEE & NEET Academy / St. Xavier's High School"
+                        }
                         value={form.name || ''}
                         onChange={(e) => setForm({ ...form, name: e.target.value })}
                         required
@@ -900,20 +906,54 @@ export default function InstitutionFormFields({
                 <span>7. Campus Address &amp; Map Coordinates (Radius Search)</span>
             </h5>
             <div className="p-3 p-md-4 bg-light rounded-4 border mb-4">
-                <IndiaLocationSelector
-                    stateValue={form.state || ''}
-                    cityValue={form.city || ''}
-                    areaValue={form.address || ''}
-                    pincodeValue={form.pincode || ''}
-                    onStateChange={(st) => setForm((prev) => ({ ...prev, state: st, city: '' }))}
-                    onCityChange={(ct) => setForm((prev) => ({ ...prev, city: ct }))}
-                    onAreaChange={(ar) => setForm((prev) => ({ ...prev, address: ar, area: ar }))}
-                    onPincodeChange={(pin) => setForm((prev) => ({ ...prev, pincode: pin }))}
-                    stateLabel="State / Union Territory"
-                    cityLabel="City / District"
-                    areaLabel="Full Campus Street Address / Area"
-                    pincodeLabel="PIN Code (6 digits)"
-                />
+                {form.institution_type === 'university' ? (
+                    <>
+                        <div className="mb-3">
+                            <label className="form-label small fw-semibold text-secondary">
+                                Campus Street Address
+                            </label>
+                            <input
+                                type="text"
+                                className={`form-control ${errors.address ? 'is-invalid' : ''}`}
+                                placeholder="e.g. 87/1, College Street, Main Administrative Campus"
+                                value={form.address || ''}
+                                onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
+                            />
+                            {errors.address && <div className="invalid-feedback">{errors.address}</div>}
+                        </div>
+
+                        <IndiaLocationSelector
+                            stateValue={form.state || ''}
+                            cityValue={form.city || ''}
+                            areaValue={form.area || ''}
+                            pincodeValue={form.pincode || ''}
+                            onStateChange={(st) => setForm((prev) => ({ ...prev, state: st, city: '' }))}
+                            onCityChange={(ct) => setForm((prev) => ({ ...prev, city: ct, district: ct }))}
+                            onAreaChange={(ar) => setForm((prev) => ({ ...prev, area: ar }))}
+                            onPincodeChange={(pin) => setForm((prev) => ({ ...prev, pincode: pin }))}
+                            stateLabel="State / Union Territory"
+                            cityLabel="City / District"
+                            areaLabel="Area / Locality"
+                            pincodeLabel="PIN Code (6 digits)"
+                        />
+                        {errors.pincode && <div className="text-danger small mt-1">{errors.pincode}</div>}
+                    </>
+                ) : (
+                    <IndiaLocationSelector
+                        stateValue={form.state || ''}
+                        cityValue={form.city || ''}
+                        areaValue={form.address || ''}
+                        pincodeValue={form.pincode || ''}
+                        onStateChange={(st) => setForm((prev) => ({ ...prev, state: st, city: '' }))}
+                        onCityChange={(ct) => setForm((prev) => ({ ...prev, city: ct }))}
+                        onAreaChange={(ar) => setForm((prev) => ({ ...prev, address: ar, area: ar }))}
+                        onPincodeChange={(pin) => setForm((prev) => ({ ...prev, pincode: pin }))}
+                        stateLabel="State / Union Territory"
+                        cityLabel="City / District"
+                        areaLabel="Full Campus Street Address / Area"
+                        pincodeLabel="PIN Code (6 digits)"
+                    />
+                )}
 
                 <div className="mt-4 pt-3 border-top">
                     <MapLocationPicker
@@ -924,13 +964,14 @@ export default function InstitutionFormFields({
                                 ...prev,
                                 latitude: lat,
                                 longitude: lng,
-                                ...(area && !prev.address ? { address: area, area } : {}),
+                                ...(area && !prev.area ? { area } : {}),
+                                ...(area && !prev.address ? { address: area } : {}),
                                 ...(pincode && !prev.pincode ? { pincode } : {}),
                             }));
                         }}
                         stateName={form.state}
                         cityName={form.city}
-                        areaName={form.address}
+                        areaName={form.area || form.address}
                         pincode={form.pincode}
                         height="340px"
                     />

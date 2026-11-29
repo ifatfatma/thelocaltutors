@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Inertia\Middleware;
 use App\Models\General_Setting;
 use App\Models\CourseCategory;
+use App\Models\Institution;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -39,6 +40,23 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
         $roleFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($user);
+        $institutionType = null;
+
+        if ($user && $roleFlags['is_institution']) {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('institutions')) {
+                    $institutionType = Institution::where('user_id', $user->id)->value('institution_type');
+                }
+            } catch (\Throwable $e) {
+                $institutionType = null;
+            }
+            if (!$institutionType) {
+                $rawType = strtolower(trim((string)($user->type ?? '')));
+                if (array_key_exists($rawType, Institution::TYPES)) {
+                    $institutionType = $rawType;
+                }
+            }
+        }
 
         return [
             ...parent::share($request),
@@ -54,6 +72,7 @@ class HandleInertiaRequests extends Middleware
                     'is_admin' => $roleFlags['is_admin'],
                     'is_teacher' => $roleFlags['is_teacher'],
                     'is_institution' => $roleFlags['is_institution'],
+                    'institution_type' => $institutionType,
                     'is_student' => $roleFlags['is_student'],
                 ] : null,
             ],
