@@ -23,31 +23,33 @@ class FrontUserController extends Controller
 {
     /**
      * Load the institution record for an institution-role user, auto-initializing
-     * a draft University row if the user is a University user without one yet.
+     * a draft Institution row if one doesn't exist yet.
      */
-    private function resolveInstitutionForUser(User $user, bool $autoCreateUniversity = false): ?Institution
+    private function resolveInstitutionForUser(User $user, bool $autoCreate = false): ?Institution
     {
-        $institution = Institution::where('user_id', $user->id)
-            ->with(['programs', 'galleries'])
-            ->first();
+        $institution = Institution::where('user_id', $user->id)->first();
 
         if ($institution) {
             return $institution;
         }
 
-        $rawType = strtolower(trim((string)($user->type ?? '')));
-        if ($autoCreateUniversity && $rawType === 'university') {
-            $name = trim((string)$user->name) ?: 'My University';
-            $baseSlug = Str::slug($name) ?: 'university';
+        if ($autoCreate) {
+            $rawType = strtolower(trim((string)($user->type ?? '')));
+            $validType = array_key_exists($rawType, Institution::TYPES)
+                ? $rawType
+                : 'coaching_institute';
+
+            $name = trim((string)$user->name) ?: 'My Institution';
+            $baseSlug = Str::slug($name) ?: 'institution';
             $slug = $baseSlug . '-' . $user->id;
             $counter = 1;
             while (Institution::withTrashed()->where('slug', $slug)->exists()) {
                 $slug = $baseSlug . '-' . $user->id . '-' . $counter++;
             }
 
-            $institution = Institution::create([
+            return Institution::create([
                 'user_id'             => $user->id,
-                'institution_type'    => 'university',
+                'institution_type'    => $validType,
                 'name'                => $name,
                 'slug'                => $slug,
                 'email'               => $user->email ?: null,
@@ -55,8 +57,6 @@ class FrontUserController extends Controller
                 'verification_status' => 'pending',
                 'is_active'           => true,
             ]);
-            $institution->load(['programs', 'galleries']);
-            return $institution;
         }
 
         return null;
@@ -278,32 +278,16 @@ class FrontUserController extends Controller
             ]);
         }
 
-        $existingInstitution = $roleFlags['is_institution']
-            ? $this->resolveInstitutionForUser($teacherbasic, true)
-            : null;
-        $isUniversity = $roleFlags['is_institution'] && (
-            ($existingInstitution && $existingInstitution->institution_type === 'university')
-            || strtolower(trim((string)$teacherbasic->type)) === 'university'
-        );
-
-        if ($isUniversity) {
+        if ($roleFlags['is_institution']) {
             $request->validate([
-                'name'                  => ['required', 'string', 'max:255'],
-                'inst_name'             => ['required', 'string', 'max:255'],
-                'inst_email'            => ['nullable', 'email', 'max:191'],
-                'inst_phone'            => ['nullable', 'string', 'max:40'],
-                'inst_whatsapp'         => ['nullable', 'string', 'max:40'],
-                'inst_website'          => ['nullable', 'string', 'max:255'],
-                'inst_established_year' => ['nullable', 'integer', 'min:1800', 'max:' . date('Y')],
-                'inst_admission_status' => ['nullable', 'in:open,closed,upcoming'],
-                'inst_pincode'          => ['nullable', 'regex:/^\d{6}$/'],
-                'logo'                  => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
-                'cover_image'           => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
-                'brochure_pdf'          => ['nullable', 'mimes:pdf', 'max:10240'],
+                'name'                => ['required', 'string', 'max:255'],
+                'rep_designation'     => ['nullable', 'string', 'max:120'],
+                'rep_department'      => ['nullable', 'string', 'max:120'],
+                'rep_alternate_phone' => ['nullable', 'string', 'max:40'],
+                'rep_notify_email'    => ['nullable', 'boolean'],
+                'rep_notify_whatsapp' => ['nullable', 'boolean'],
             ], [
-                'inst_name.required'    => 'Please enter the University Name.',
-                'inst_email.email'      => 'Please enter a valid official university email address.',
-                'inst_pincode.regex'    => 'Please enter a valid 6-digit Indian PIN code.',
+                'name.required' => 'Please enter your full name.',
             ]);
         }
 
@@ -548,47 +532,22 @@ class FrontUserController extends Controller
             );
         }
 
-        // Strictly update University Institution profile ONLY for University accounts
+        // Strictly update Representative & Desk details ONLY for Institution accounts
         $savedInstitution = null;
-        if ($isUniversity) {
-            $institution = $existingInstitution ?? $this->resolveInstitutionForUser($teacherbasic, true);
+        if ($roleFlags['is_institution']) {
+            $institution = $this->resolveInstitutionForUser($teacherbasic, true);
             if ($institution) {
-                $instPayload = [
-                    'institution_type'  => 'university',
-                    'name'              => trim((string)$request->input('inst_name', $institution->name ?: $teacherbasic->name)),
-                    'tagline'           => $request->input('inst_tagline', ''),
-                    'established_year'  => $request->input('inst_established_year', ''),
-                    'ownership_type'    => $request->input('inst_ownership_type', ''),
-                    'phone'             => $request->input('inst_phone', ''),
-                    'whatsapp'          => $request->input('inst_whatsapp', ''),
-                    'email'             => $request->input('inst_email', ''),
-                    'website'           => $request->input('inst_website', ''),
-                    'admission_status'  => $request->input('inst_admission_status', 'open'),
-                    'admission_process' => $request->input('inst_admission_process', ''),
-                    'fee_range'         => $request->input('inst_fee_range', ''),
-                    'overview'          => $request->input('inst_overview', ''),
-                    'address'           => $request->input('inst_address', ''),
-                    'area'              => $request->input('inst_area', ''),
-                    'city'              => $request->input('inst_city', ''),
-                    'district'          => $request->input('inst_district', ''),
-                    'state'             => $request->input('inst_state', ''),
-                    'pincode'           => $request->input('inst_pincode', ''),
-                    'latitude'          => $request->input('inst_latitude', ''),
-                    'longitude'         => $request->input('inst_longitude', ''),
-                    'facilities'        => $request->input('inst_facilities', '[]'),
-                    'details'           => $request->input('inst_details', '{}'),
-                    'programs'          => $request->input('inst_programs', '[]'),
+                $details = is_array($institution->details) ? $institution->details : [];
+                $details['representative'] = [
+                    'designation'     => $request->filled('rep_designation') ? trim((string)$request->input('rep_designation')) : null,
+                    'department'      => $request->filled('rep_department') ? trim((string)$request->input('rep_department')) : null,
+                    'alternate_phone' => $request->filled('rep_alternate_phone') ? trim((string)$request->input('rep_alternate_phone')) : null,
+                    'notify_email'    => filter_var($request->input('rep_notify_email', true), FILTER_VALIDATE_BOOLEAN),
+                    'notify_whatsapp' => filter_var($request->input('rep_notify_whatsapp', true), FILTER_VALIDATE_BOOLEAN),
                 ];
-
-                $instFiles = [];
-                foreach (['logo', 'cover_image', 'brochure_pdf'] as $fileKey) {
-                    if ($request->hasFile($fileKey)) {
-                        $instFiles[$fileKey] = $request->file($fileKey);
-                    }
-                }
-
-                $instRequest = Request::create('/EditProfilePost', 'POST', $instPayload, [], $instFiles);
-                $savedInstitution = InstitutionService::saveInstitution($institution, $instRequest, false);
+                $institution->details = $details;
+                $institution->save();
+                $savedInstitution = $institution->fresh();
             }
         }
 
@@ -599,8 +558,8 @@ class FrontUserController extends Controller
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'status'           => 200,
-                'message'          => $isUniversity
-                    ? 'University profile updated successfully!'
+                'message'          => $roleFlags['is_institution']
+                    ? 'Representative profile updated successfully!'
                     : ($redirectUrl
                         ? 'Profile & full address saved! Redirecting you to your Dashboard...'
                         : 'Information Updated Successfully'),
