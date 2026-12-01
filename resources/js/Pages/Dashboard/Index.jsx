@@ -1,8 +1,9 @@
 import React from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
+import TeacherSubscriptionCard from '../../Components/TeacherSubscriptionCard';
 
-export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 0 } }) {
+export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 0 }, subscriptionSummary = null }) {
     const { auth } = usePage().props;
     const user = auth?.user || {};
 
@@ -148,6 +149,11 @@ export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 
                             </Link>
                         </div>
                     </div>
+                )}
+
+                {/* Teacher-Only Compact One-Line Subscription Bar (Never visible to Students) */}
+                {isTeacher && subscriptionSummary && (
+                    <TeacherSubscriptionCard summary={subscriptionSummary} variant="compact" />
                 )}
 
                 <div className="row g-4">

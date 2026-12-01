@@ -29,6 +29,7 @@ use App\Http\Controllers\InstitutionDashboardController;
 use App\Http\Controllers\AdminInstitutionController;
 use App\Http\Controllers\PublicInstitutionController;
 use App\Http\Controllers\TeacherDiscoveryController;
+use App\Http\Controllers\TeacherSubscriptionController;
 
 // Web Installer Routes
 Route::prefix('install')->name('install.')->group(function () {
@@ -74,6 +75,12 @@ Route::delete('teacher-demos/{id}', [TeacherDemoController::class, 'adminDestroy
 Route::post('demo-shares/create', [TeacherDemoController::class, 'adminShareDemo'])->name('admin.demo_shares.create');
 Route::get('demo-shares', [TeacherDemoController::class, 'adminSharesList'])->name('admin.demo_shares.index');
 Route::delete('demo-shares/{id}', [TeacherDemoController::class, 'adminShareDelete'])->name('admin.demo_shares.destroy');
+
+// Teacher Subscription Approval Queue (UPI / QR Payments)
+Route::get('subscriptions', [TeacherSubscriptionController::class, 'adminIndex'])->name('admin.subscriptions.index');
+Route::get('subscriptions/{id}/screenshot', [TeacherSubscriptionController::class, 'adminScreenshot'])->name('admin.subscriptions.screenshot');
+Route::post('subscriptions/{id}/approve', [TeacherSubscriptionController::class, 'adminApprove'])->name('admin.subscriptions.approve');
+Route::post('subscriptions/{id}/reject', [TeacherSubscriptionController::class, 'adminReject'])->name('admin.subscriptions.reject');
 Route::get('coursefeedback',[CourseController::class,'coursefeedback'])->name('coursefeedback.list');
 Route::get('coursefeedback/accept/{id}',[CourseController::class,'acceptcoursefeedback'])->name('coursefeedback.accept');
 Route::delete('feedback/{id}/delete',[CourseController::class,'destroycoursefeedback'])->name('coursefeedback.destroy');
@@ -243,6 +250,9 @@ Route::delete('/searchhistory/{id}/delete',[FrontController::class,'searchdestro
         Route::delete('/dashboard/courses/{id}', [TeacherCourseController::class, 'destroy'])->name('front.dashboard.courses.destroy');
         Route::post('/dashboard/courses/{id}/toggle', [TeacherCourseController::class, 'toggleStatus'])->name('front.dashboard.courses.toggle');
         Route::post('/dashboard/courses/enrollment/{id}/status', [TeacherCourseController::class, 'updateEnrollmentStatus'])->name('front.dashboard.courses.enrollment.status');
+
+        // Teacher-Only Subscription Plan UPI Payment Submission
+        Route::post('/dashboard/subscription/submit-upi', [TeacherSubscriptionController::class, 'submitUpiPayment'])->name('front.dashboard.subscription.submit_upi');
     });
     Route::post('ChangePasswordPost',[FontDashboardController::class,'ChangePasswordPost'])->name('front.changepassword.post'); 
     Route::post('/logout',[FontDashboardController::class, 'logout'])->name('front.logout');
