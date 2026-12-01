@@ -15,6 +15,7 @@ use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CourseCategoryController;
 use App\Http\Controllers\Front\FrontController;
 use App\Http\Controllers\Front\FrontAuthController;
+use App\Http\Controllers\Front\GoogleAuthController;
 use App\Http\Controllers\Front\FontDashboardController;
 use App\Http\Controllers\Front\FrontUserController;
 use App\Http\Controllers\TeacherReviewController;
@@ -216,6 +217,10 @@ Route::post('/auth/email-otp/send', [FrontAuthController::class, 'SendEmailOtp']
 Route::post('/auth/email-otp/login', [FrontAuthController::class, 'VerifyLoginOtp'])->name('front.email_otp.login');
 Route::post('/auth/forgot-password/send-otp', [FrontAuthController::class, 'ForgotPasswordSendOtp'])->name('front.forgot_password.send_otp');
 Route::post('/auth/forgot-password/reset', [FrontAuthController::class, 'ResetPasswordWithOtp'])->name('front.forgot_password.reset');
+
+// Google (Gmail) OAuth 2.0 Sign-In Routes
+Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
+Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
 
 // Lightweight uncached session verification endpoint for bfcache / back-button guard
 Route::get('/auth/session-check', function (\Illuminate\Http\Request $request) {
