@@ -4,6 +4,7 @@ import FrontLayout from '../../Layouts/FrontLayout';
 import { cleanExcerpt } from '../../Utils/text';
 import TeacherCard from '../../Components/TeacherCard';
 import TeacherProfileModal from '../../Components/TeacherProfileModal';
+import TeacherSubscriptionCard from '../../Components/TeacherSubscriptionCard';
 import axios from 'axios';
 
 /**
@@ -79,6 +80,7 @@ export default function Home({
     isShowcaseNearby = false,
     userAreaName = '',
     showcaseCounts = { all: 0, near_me: 0 },
+    subscriptionSummary = null,
 }) {
     // -------------------------------------------------------------
     // 1. Primary Hero Search Bar State & Custom Category Selector
@@ -180,6 +182,12 @@ export default function Home({
         { value: 'male', label: 'Male' },
     ];
     const { auth } = usePage().props;
+    const isLoggedInTeacher = Boolean(
+        auth?.user &&
+        !auth.user.is_admin &&
+        !auth.user.is_institution &&
+        (auth.user.is_teacher || (auth.user.type || '').toLowerCase() === 'teacher')
+    );
     const studentSavedGenderPref = auth?.user?.is_student
         ? String(auth?.user?.preferred_tutor_gender || '').toLowerCase()
         : '';
@@ -1320,6 +1328,17 @@ export default function Home({
                     </div>
                 </div>
             </section>
+
+            {/* ============================================================== */}
+            {/* TEACHER-ONLY SUBSCRIPTION COMPARISON (Hidden for Guests/Students/Institutions) */}
+            {/* ============================================================== */}
+            {isLoggedInTeacher && subscriptionSummary && (
+                <section className="py-5 bg-white border-bottom">
+                    <div className="container">
+                        <TeacherSubscriptionCard summary={subscriptionSummary} variant="comparison" />
+                    </div>
+                </section>
+            )}
 
             {/* ============================================================== */}
             {/* FEATURED COURSES: Modern Header & Cards with Clean Excerpts */}

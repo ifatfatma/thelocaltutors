@@ -249,6 +249,15 @@ class FrontController extends Controller
                     'all' => $showcaseData['all_count'],
                     'near_me' => $showcaseData['nearby_count'],
                 ];
+
+                // Pass subscription summary strictly for logged-in Teacher accounts (null for Guests, Students, Institutions, Admins)
+                $subscriptionSummary = null;
+                if (Auth::check()) {
+                    $roleFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags(Auth::user());
+                    if ($roleFlags['is_teacher']) {
+                        $subscriptionSummary = \App\Services\TeacherSubscriptionService::getTeacherPlanSummary(Auth::user());
+                    }
+                }
             } catch (\Throwable $e) {
                 if (!file_exists(storage_path('installed'))) {
                     return redirect()->route('install.index');
@@ -258,7 +267,7 @@ class FrontController extends Controller
 
             return Inertia::render('Front/Home', compact(
                 'pageData', 'popularCategories', 'courses', 'blogs', 'teachers', 'testimonials', 'stats', 'states', 'subjects', 'boards',
-                'showcaseTeachers', 'showcaseNearbyTeachers', 'isShowcaseNearby', 'userAreaName', 'showcaseCounts'
+                'showcaseTeachers', 'showcaseNearbyTeachers', 'isShowcaseNearby', 'userAreaName', 'showcaseCounts', 'subscriptionSummary'
             ));
         }
 
@@ -347,6 +356,8 @@ class FrontController extends Controller
                 ))
             ) )";
 
+            $premiumExpr = \App\Services\TeacherSubscriptionService::premiumPriorityExpression('users.id');
+
             $allTeachersCollection = User::select(
                 'users.id as user_id',
                 'users.name',
@@ -375,9 +386,13 @@ class FrontController extends Controller
             ->leftJoin('teachers', 'users.id', '=', 'teachers.user_id')
             ->where('users.type', 'teacher')
             ->whereIn('users.is_active', ['1', 1])
-            ->selectRaw("{$haversine} AS distance", [(float)$userLat, (float)$userLng, (float)$userLat])
-            ->orderByRaw('CASE WHEN teachers.latitude IS NOT NULL AND teachers.latitude != "" AND distance IS NOT NULL AND distance <= 50 THEN 0 ELSE 1 END')
-            ->orderBy('distance', 'asc')
+            ->whereNull('users.deleted_at')
+            ->whereNull('teachers.deleted_at')
+            ->selectRaw("CASE WHEN teachers.latitude IS NOT NULL AND teachers.latitude != '' AND teachers.longitude IS NOT NULL AND teachers.longitude != '' THEN {$haversine} ELSE NULL END AS distance", [(float)$userLat, (float)$userLng, (float)$userLat])
+            ->selectRaw("({$premiumExpr}) AS is_premium")
+            ->orderByDesc('is_premium')
+            ->orderByRaw('CASE WHEN distance IS NOT NULL AND distance <= 50 THEN 0 ELSE 1 END')
+            ->orderByRaw('distance IS NULL ASC, distance ASC')
             ->orderBy('teachers.id', 'desc')
             ->take(16)
             ->get();
@@ -452,6 +467,7 @@ class FrontController extends Controller
                 : [];
 
             $teacherUserIds = array_unique(array_filter($teacherUserIds));
+            $premiumUserMap = \App\Services\TeacherSubscriptionService::getActivePremiumUserIds($teacherUserIds);
             $ratingsStats = [];
             if (!empty($teacherUserIds)) {
                 $ratingsQuery = TeacherReview::whereIn('teacher_id', $teacherUserIds);
@@ -464,7 +480,7 @@ class FrontController extends Controller
                     ->keyBy('teacher_id');
             }
 
-            return $teachers->map(function ($item) use ($lookup, $ratingsStats, $isNearby) {
+            return $teachers->map(function ($item) use ($lookup, $ratingsStats, $isNearby, $premiumUserMap) {
                 if (!empty($item->qualification)) {
                     $qIds = array_filter(array_map('trim', explode(',', (string)$item->qualification)));
                     $names = array_filter(array_map(fn($id) => $lookup[$id] ?? (is_numeric($id) ? null : $id), $qIds));
@@ -505,6 +521,7 @@ class FrontController extends Controller
                 $stat = $ratingsStats[$item->user_id] ?? null;
                 $item->rating = ($stat && $stat->review_count > 0 && $stat->avg_rating) ? round((float)$stat->avg_rating, 1) : null;
                 $item->review_count = $stat ? (int)$stat->review_count : 0;
+                $item->is_premium = isset($premiumUserMap[(int) $item->user_id]);
 
                 return $item;
             })->values()->toArray();
@@ -1280,17 +1297,22 @@ class FrontController extends Controller
                 || (!empty($request->search_city) && $request->search_city !== '0')
                 || (!empty($request->search_state) && $request->search_state !== '0');
 
-            $applyDistanceSelect = function ($query) use ($haversine, $userLat, $userLng) {
-                return $query->selectRaw(
-                    "CASE WHEN teachers.latitude IS NOT NULL AND teachers.latitude != '' AND teachers.longitude IS NOT NULL AND teachers.longitude != '' THEN {$haversine} ELSE NULL END AS distance",
-                    [(float) $userLat, (float) $userLng, (float) $userLat]
-                );
+            $premiumExpr = \App\Services\TeacherSubscriptionService::premiumPriorityExpression('users.id');
+
+            $applyDistanceSelect = function ($query) use ($haversine, $userLat, $userLng, $premiumExpr) {
+                return $query
+                    ->selectRaw(
+                        "CASE WHEN teachers.latitude IS NOT NULL AND teachers.latitude != '' AND teachers.longitude IS NOT NULL AND teachers.longitude != '' THEN {$haversine} ELSE NULL END AS distance",
+                        [(float) $userLat, (float) $userLng, (float) $userLat]
+                    )
+                    ->selectRaw("({$premiumExpr}) AS is_premium");
             };
 
             $radiusFallback = false;
             $lists = $applyDistanceSelect($baseTeacherQuery());
 
             // Radius & Near Me filtering using SQL Haversine (with smooth address fallback if coordinates are unavailable)
+            // Always prioritize matching active Premium teachers first within the area/radius, followed by Basic teachers
             if ($filterMode === 'near_me' || $radius > 0) {
                 $maxDist = $radius > 0 ? $radius : 50;
                 $radiusQuery = $applyDistanceSelect($baseTeacherQuery())
@@ -1299,6 +1321,7 @@ class FrontController extends Controller
                     ->whereNotNull('teachers.longitude')
                     ->where('teachers.longitude', '!=', '')
                     ->having('distance', '<=', $maxDist)
+                    ->orderByDesc('is_premium')
                     ->orderBy('distance', 'asc');
 
                 $radiusCount = (clone $radiusQuery)->get()->count();
@@ -1307,14 +1330,16 @@ class FrontController extends Controller
                     // Fallback smoothly to address-matched tutors when coordinates are unavailable for the location
                     $radiusFallback = true;
                     $lists = $applyDistanceSelect($baseTeacherQuery())
+                        ->orderByDesc('is_premium')
                         ->orderByRaw('distance IS NULL ASC, distance ASC')
                         ->orderBy('teachers.id', 'desc');
                 } else {
                     $lists = $radiusQuery;
                 }
             } else {
-                // Default load behavior ("All"): Show all matching tutors, with nearest educators prioritized first
-                $lists = $lists->orderByRaw('CASE WHEN distance IS NOT NULL AND distance <= 50 THEN 0 ELSE 1 END')
+                // Default load behavior ("All"): Matching active Premium teachers first, then nearest educators
+                $lists = $lists->orderByDesc('is_premium')
+                               ->orderByRaw('CASE WHEN distance IS NOT NULL AND distance <= 50 THEN 0 ELSE 1 END')
                                ->orderByRaw('distance IS NULL ASC, distance ASC')
                                ->orderBy('teachers.id', 'desc');
             }
@@ -1542,7 +1567,10 @@ class FrontController extends Controller
                 ? CustomData::whereIn('id', $idsToLookup)->pluck('name', 'id')->toArray()
                 : [];
 
-            $lists->getCollection()->transform(function ($item) use ($lookup) {
+            $listUserIds = $lists->getCollection()->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
+            $premiumUserMap = \App\Services\TeacherSubscriptionService::getActivePremiumUserIds($listUserIds);
+
+            $lists->getCollection()->transform(function ($item) use ($lookup, $premiumUserMap) {
                 if (!empty($item->qualification)) {
                     $qIds = array_filter(array_map('trim', explode(',', (string)$item->qualification)));
                     $names = array_filter(array_map(fn($id) => $lookup[$id] ?? (is_numeric($id) ? null : $id), $qIds));
@@ -1576,6 +1604,7 @@ class FrontController extends Controller
                 }
 
                 $item->distance = isset($item->distance) && !is_null($item->distance) ? round((float)$item->distance, 2) : null;
+                $item->is_premium = isset($premiumUserMap[(int) ($item->user_id ?? $item->id)]);
 
                 return $item;
             });

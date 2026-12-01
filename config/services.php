@@ -49,6 +49,12 @@ return [
         'maps_api_key' => env('GOOGLE_MAPS_API_KEY', env('VITE_GOOGLE_MAPS_API_KEY', '')),
     ],
 
+    'upi' => [
+        'id'            => env('UPI_ID', 'thelocaltutors@upi'),
+        'qr_image_path' => env('UPI_QR_IMAGE_PATH', ''),
+        'payee_name'    => env('UPI_PAYEE_NAME', env('APP_NAME', 'The Local Tutors')),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

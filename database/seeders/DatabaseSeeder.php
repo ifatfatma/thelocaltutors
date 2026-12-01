@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             CustomDataSeeder::class,
             SinglePageSeeder::class,
             CourseCategorySeeder::class,
+            SubscriptionPlanSeeder::class,
         ]);
     }
 }

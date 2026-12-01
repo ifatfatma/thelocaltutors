@@ -58,6 +58,7 @@ export default function AdminLayout({ children, title }) {
         { label: 'Universities', href: '/admin/institutions?type=university', icon: 'bi-bank' },
         { label: 'Teacher Demos', href: '/admin/teacher-demos', icon: 'bi-camera-video' },
         { label: 'Shared Demo Links', href: '/admin/demo-shares', icon: 'bi-share' },
+        { label: 'Teacher Subscriptions', href: '/admin/subscriptions', icon: 'bi-credit-card-2-front' },
         { label: 'Teacher Reviews', href: '/admin/teacher_review', icon: 'bi-star' },
         { label: 'Courses', href: '/admin/course', icon: 'bi-book' },
         { label: 'Course Categories', href: '/admin/course_category', icon: 'bi-tags' },

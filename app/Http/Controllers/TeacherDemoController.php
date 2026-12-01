@@ -93,10 +93,13 @@ class TeacherDemoController extends Controller
             )
             : collect();
 
+        $subscriptionSummary = \App\Services\TeacherSubscriptionService::getTeacherPlanSummary(Auth::user());
+
         return Inertia::render('Dashboard/TeacherDemos', [
             'demos' => $demos,
             'teacher' => $teacher,
             'demoRequests' => $demoRequests,
+            'subscriptionSummary' => $subscriptionSummary,
         ]);
     }
 
@@ -240,6 +243,12 @@ class TeacherDemoController extends Controller
             return redirect()->back()->with('error', 'Only approved demo sessions can be shared with students.');
         }
 
+        // Enforce Basic plan 3 demo requests/month limit for non-Premium teachers
+        $limitCheck = \App\Services\TeacherSubscriptionService::canAcceptDemoRequest((int) $demo->user_id);
+        if (!$limitCheck['allowed']) {
+            return redirect()->back()->with('error', $limitCheck['message']);
+        }
+
         $token = Str::random(32);
 
         $share = DemoShare::create([
@@ -329,11 +338,15 @@ class TeacherDemoController extends Controller
 
         $teacherDemo = $share->teacherDemo;
         $settings = General_Setting::first();
+        $demoLimitInfo = $teacherDemo
+            ? \App\Services\TeacherSubscriptionService::canAcceptDemoRequest((int) $teacherDemo->user_id, (int) $share->id)
+            : ['allowed' => true, 'used' => 0, 'limit' => null, 'is_premium' => false, 'message' => null];
 
         return Inertia::render('Front/DemoView', [
             'share' => $share,
             'teacherDemo' => $teacherDemo,
             'settings' => $settings,
+            'demoLimitInfo' => $demoLimitInfo,
         ]);
     }
 
@@ -342,7 +355,21 @@ class TeacherDemoController extends Controller
      */
     public function confirmDemoBooking(Request $request, $token)
     {
-        $share = DemoShare::where('token', $token)->firstOrFail();
+        $share = DemoShare::with('teacherDemo')->where('token', $token)->firstOrFail();
+
+        // Enforce Basic plan 3 demo requests/month limit when booking/requesting a demo with a Basic tutor
+        if ($share->teacherDemo) {
+            $limitCheck = \App\Services\TeacherSubscriptionService::canAcceptDemoRequest(
+                (int) $share->teacherDemo->user_id,
+                (int) $share->id
+            );
+            if (!$limitCheck['allowed']) {
+                return redirect()->back()->with(
+                    'error',
+                    'This tutor has reached their Basic plan monthly demo request limit (3/month). Please try another tutor or contact our coordinator.'
+                );
+            }
+        }
 
         $request->validate([
             'preferred_schedule' => 'required|string|max:255',

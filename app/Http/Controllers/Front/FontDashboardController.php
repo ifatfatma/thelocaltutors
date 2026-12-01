@@ -46,11 +46,17 @@ class FontDashboardController extends Controller
 
     public function index(){
         $user = Auth::user();
-        if ($user && ($user->type === 'admin' || (method_exists($user, 'hasRole') && ($user->hasRole('Admin') || $user->hasRole('Super Admin'))))) {
+        $flags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($user);
+        if ($flags['is_admin']) {
             return redirect()->route('home');
         }
-        $pageData = SinglePage::where('id',5)->first();        
-        return Inertia::render('Dashboard/Index', compact('pageData'));
+        $pageData = SinglePage::where('id',5)->first();
+        // Subscription summary is strictly Teacher/Tutor-only (never exposed to Students or Institutions)
+        $subscriptionSummary = $flags['is_teacher']
+            ? \App\Services\TeacherSubscriptionService::getTeacherPlanSummary($user)
+            : null;
+
+        return Inertia::render('Dashboard/Index', compact('pageData', 'subscriptionSummary'));
     }
 
  

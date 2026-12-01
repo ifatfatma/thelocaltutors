@@ -176,15 +176,19 @@ export default function TeacherCard({
                 : `${Number(distance).toFixed(1)} km away`
             : null;
 
+    const isPremium = Boolean(teacher.is_premium);
+
     return (
         <div
             className={`teacher-premium-card position-relative bg-white overflow-hidden ${
                 isModal ? 'rounded-4' : 'rounded-4 shadow-sm h-100'
             } ${className}`}
             style={{
-                border: '1.5px solid #dbeafe',
+                border: isPremium ? '2px solid #f59e0b' : '1.5px solid #dbeafe',
                 boxShadow: isModal
                     ? 'none'
+                    : isPremium
+                    ? '0 12px 28px -6px rgba(245, 158, 11, 0.18), 0 6px 12px -6px rgba(15, 23, 42, 0.06)'
                     : '0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 8px 10px -6px rgba(15, 23, 42, 0.04)',
             }}
         >
@@ -270,6 +274,24 @@ export default function TeacherCard({
                                 style={{ objectFit: 'cover' }}
                             />
                         </div>
+                        {/* Premium Sign Icon Badge (ONLY for active Premium teachers) */}
+                        {isPremium && (
+                            <span
+                                className="position-absolute d-flex align-items-center justify-content-center rounded-circle border border-white border-2 shadow-sm"
+                                style={{
+                                    width: '24px',
+                                    height: '24px',
+                                    top: '-2px',
+                                    right: '-2px',
+                                    background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                                    color: '#ffffff',
+                                    fontSize: '0.72rem',
+                                }}
+                                title="Premium Teacher"
+                            >
+                                <i className="bi bi-star-fill"></i>
+                            </span>
+                        )}
                         {/* Online Indicator Green Dot */}
                         <span
                             className="position-absolute bg-success border border-white border-2 rounded-circle"
@@ -305,6 +327,21 @@ export default function TeacherCard({
 
                         {/* Verified & Experience Badges */}
                         <div className="d-flex align-items-center justify-content-center justify-content-sm-start flex-wrap gap-2 mb-1">
+                            {isPremium && (
+                                <span
+                                    className="badge rounded-pill fw-bold px-2 py-1 d-inline-flex align-items-center gap-1 shadow-2xs"
+                                    style={{
+                                        background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                                        border: '1px solid #f59e0b',
+                                        color: '#92400e',
+                                        fontSize: '0.76rem',
+                                    }}
+                                >
+                                    <i className="bi bi-patch-check-fill text-warning"></i>
+                                    Premium Teacher
+                                </span>
+                            )}
+
                             <span
                                 className="badge rounded-pill fw-semibold px-2 py-1 text-primary d-inline-flex align-items-center gap-1"
                                 style={{
