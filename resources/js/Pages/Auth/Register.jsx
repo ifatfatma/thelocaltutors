@@ -4,8 +4,9 @@ import AuthLayout from '../../Layouts/AuthLayout';
 import axios from 'axios';
 
 export default function Register() {
-    // Current step: 'form' | 'otp'
+    // Current step: 'form' | 'otp' | 'resend'
     const [step, setStep] = useState('form');
+    const [resendIdentifier, setResendIdentifier] = useState('');
 
     // Registration Form State
     const [form, setForm] = useState({
@@ -185,6 +186,41 @@ export default function Register() {
                 setCooldown(err.response.data.cooldown);
             }
             setErrorMsg(err.response?.data?.message || 'Failed to resend verification code. Please try again.');
+        }
+    };
+
+    // 5. Resume Verification after browser close (from 'resend' step)
+    const handleResumeVerification = async (e) => {
+        e.preventDefault();
+        const target = resendIdentifier.trim();
+        if (!target) {
+            setErrorMsg('Please enter your registered email address or 10-digit mobile number.');
+            return;
+        }
+        setLoading(true);
+        setErrorMsg('');
+        setSuccessMsg('');
+        try {
+            const res = await axios.post('/auth/register-email-otp/resend', {
+                email: target,
+            });
+            setLoading(false);
+            const resolvedEmail = res.data?.email || target;
+            setForm((prev) => ({ ...prev, email: resolvedEmail }));
+            setMaskedEmail(res.data?.masked_email || resolvedEmail);
+            setCooldown(res.data?.cooldown || 60);
+            setOtpDigits(['', '', '', '', '', '']);
+            setSuccessMsg(res.data?.message || 'A new 6-digit verification code has been sent to your email.');
+            setStep('otp');
+            setTimeout(() => {
+                if (inputRefs[0].current) inputRefs[0].current.focus();
+            }, 100);
+        } catch (err) {
+            setLoading(false);
+            if (err.response?.data?.cooldown) {
+                setCooldown(err.response.data.cooldown);
+            }
+            setErrorMsg(err.response?.data?.message || 'Unable to send verification code. Please check your details.');
         }
     };
 
@@ -447,12 +483,78 @@ export default function Register() {
                     </button>
 
                     <div className="text-center mt-4 pt-2 border-top">
-                        <p className="text-muted small mb-0">
+                        <p className="text-muted small mb-2">
                             Already have an account?{' '}
                             <Link href="/login" className="fw-semibold text-primary text-decoration-none">
                                 Sign In
                             </Link>
                         </p>
+                        <button
+                            type="button"
+                            className="btn btn-link btn-sm p-0 text-decoration-none small text-secondary"
+                            onClick={() => {
+                                setErrorMsg('');
+                                setSuccessMsg('');
+                                setResendIdentifier(form.email || form.mobile || '');
+                                setStep('resend');
+                            }}
+                        >
+                            <i className="bi bi-envelope-arrow-up me-1"></i>
+                            Registered earlier but didn&apos;t verify email? <strong>Resend Verification OTP</strong>
+                        </button>
+                    </div>
+                </form>
+            ) : step === 'resend' ? (
+                /* RESUME UNVERIFIED REGISTRATION OTP */
+                <form onSubmit={handleResumeVerification} noValidate>
+                    <div className="mb-3">
+                        <label htmlFor="resendIdentifier" className="form-label fw-semibold">
+                            Registered Email or 10-Digit Mobile <span className="text-danger">*</span>
+                        </label>
+                        <div className="input-group">
+                            <span className="input-group-text bg-white">
+                                <i className="bi bi-envelope"></i>
+                            </span>
+                            <input
+                                type="text"
+                                id="resendIdentifier"
+                                className="form-control"
+                                placeholder="Enter the email or mobile you registered with"
+                                value={resendIdentifier}
+                                onChange={(e) => setResendIdentifier(e.target.value)}
+                                required
+                                autoFocus
+                            />
+                        </div>
+                        <div className="form-text small text-muted mt-1">
+                            We&apos;ll send a fresh 6-digit verification code to your registered email address so you can activate your account.
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        className="btn btn-primary w-100 py-2 fw-semibold mb-3"
+                        disabled={loading || cooldown > 0}
+                    >
+                        {loading
+                            ? 'Sending Verification OTP...'
+                            : cooldown > 0
+                            ? `Wait ${cooldown}s to Request New Code`
+                            : 'Send Verification OTP'}
+                    </button>
+
+                    <div className="text-center pt-2 border-top">
+                        <button
+                            type="button"
+                            className="btn btn-link btn-sm p-0 text-decoration-none text-muted small"
+                            onClick={() => {
+                                setErrorMsg('');
+                                setSuccessMsg('');
+                                setStep('form');
+                            }}
+                        >
+                            <i className="bi bi-arrow-left me-1"></i> Back to Registration Form
+                        </button>
                     </div>
                 </form>
             ) : (
