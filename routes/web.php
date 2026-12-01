@@ -30,6 +30,7 @@ use App\Http\Controllers\AdminInstitutionController;
 use App\Http\Controllers\PublicInstitutionController;
 use App\Http\Controllers\TeacherDiscoveryController;
 use App\Http\Controllers\TeacherSubscriptionController;
+use App\Http\Controllers\StudentUnlockController;
 
 // Web Installer Routes
 Route::prefix('install')->name('install.')->group(function () {
@@ -81,6 +82,12 @@ Route::get('subscriptions', [TeacherSubscriptionController::class, 'adminIndex']
 Route::get('subscriptions/{id}/screenshot', [TeacherSubscriptionController::class, 'adminScreenshot'])->name('admin.subscriptions.screenshot');
 Route::post('subscriptions/{id}/approve', [TeacherSubscriptionController::class, 'adminApprove'])->name('admin.subscriptions.approve');
 Route::post('subscriptions/{id}/reject', [TeacherSubscriptionController::class, 'adminReject'])->name('admin.subscriptions.reject');
+
+// Student ₹9 Contact & Live Location Unlock Requests Queue
+Route::get('unlock-requests', [StudentUnlockController::class, 'adminIndex'])->name('admin.unlock_requests.index');
+Route::get('unlock-requests/{id}/screenshot', [StudentUnlockController::class, 'adminScreenshot'])->name('admin.unlock_requests.screenshot');
+Route::post('unlock-requests/{id}/approve', [StudentUnlockController::class, 'adminApprove'])->name('admin.unlock_requests.approve');
+Route::post('unlock-requests/{id}/reject', [StudentUnlockController::class, 'adminReject'])->name('admin.unlock_requests.reject');
 Route::get('coursefeedback',[CourseController::class,'coursefeedback'])->name('coursefeedback.list');
 Route::get('coursefeedback/accept/{id}',[CourseController::class,'acceptcoursefeedback'])->name('coursefeedback.accept');
 Route::delete('feedback/{id}/delete',[CourseController::class,'destroycoursefeedback'])->name('coursefeedback.destroy');
@@ -236,6 +243,11 @@ Route::delete('/searchhistory/{id}/delete',[FrontController::class,'searchdestro
         Route::delete('/dashboard/institution/gallery/{id}', [InstitutionDashboardController::class, 'deleteGallery'])->name('front.dashboard.institution.gallery.delete');
         Route::post('/dashboard/institution/inquiries/{id}/status', [InstitutionDashboardController::class, 'updateInquiryStatus'])->name('front.dashboard.institution.inquiries.status');
     });
+
+    // Student-Only ₹9 Teacher Contact & Live Location Unlock Payment Submission
+    Route::post('/dashboard/teacher-unlock/submit', [StudentUnlockController::class, 'submitUnlockPayment'])
+        ->middleware(['user_role:student'])
+        ->name('student.unlock.submit');
 
     // Teacher-Only Portal Routes (Strict backend RBAC: Teachers & Admins only, HTTP 403 for Students)
     Route::middleware(['user_role:teacher,admin'])->group(function () {
