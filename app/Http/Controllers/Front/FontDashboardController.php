@@ -56,12 +56,17 @@ class FontDashboardController extends Controller
             ? \App\Services\TeacherSubscriptionService::getTeacherPlanSummary($user)
             : null;
 
+        // Document verification summary is strictly Teacher/Tutor-only
+        $teacherVerification = $flags['is_teacher']
+            ? \App\Services\TeacherVerificationService::getTeacherVerificationSummary($user)
+            : null;
+
         // Unlocked tutors list is strictly Student-only
         $studentUnlocks = $flags['is_student']
             ? \App\Services\StudentUnlockService::getStudentUnlocksList($user)
             : [];
 
-        return Inertia::render('Dashboard/Index', compact('pageData', 'subscriptionSummary', 'studentUnlocks'));
+        return Inertia::render('Dashboard/Index', compact('pageData', 'subscriptionSummary', 'teacherVerification', 'studentUnlocks'));
     }
 
  

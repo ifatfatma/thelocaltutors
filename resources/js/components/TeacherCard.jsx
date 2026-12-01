@@ -85,6 +85,24 @@ export default function TeacherCard({
         teacher.teachermore?.qualification_name ||
         'Graduation';
 
+    const specialization = (
+        teacher.specialization ||
+        teacher.teachermore?.specialization ||
+        ''
+    ).trim();
+
+    const teachingCredentials = (
+        teacher.teaching_credentials ||
+        teacher.teachermore?.teaching_credentials ||
+        ''
+    ).trim();
+
+    const qualificationSummary = specialization
+        ? `${qualification} — ${specialization}`
+        : qualification;
+
+    const isDocumentVerified = Boolean(teacher.is_document_verified);
+
     const subjects =
         teacher.subject_names ||
         teacher.subjects ||
@@ -343,15 +361,18 @@ export default function TeacherCard({
                             )}
 
                             <span
-                                className="badge rounded-pill fw-semibold px-2 py-1 text-primary d-inline-flex align-items-center gap-1"
+                                className={`badge rounded-pill fw-semibold px-2 py-1 d-inline-flex align-items-center gap-1 ${
+                                    isDocumentVerified ? 'text-success' : 'text-primary'
+                                }`}
                                 style={{
-                                    backgroundColor: '#eff6ff',
-                                    border: '1px solid #bfdbfe',
+                                    backgroundColor: isDocumentVerified ? '#ecfdf5' : '#eff6ff',
+                                    border: isDocumentVerified ? '1px solid #86efac' : '1px solid #bfdbfe',
                                     fontSize: '0.76rem',
                                 }}
+                                title={isDocumentVerified ? 'Government ID & Qualification Certificate Verified by Admin' : 'Verified Educator'}
                             >
-                                <i className="bi bi-patch-check-fill text-primary"></i>
-                                Verified Educator
+                                <i className={`bi ${isDocumentVerified ? 'bi-shield-check text-success' : 'bi-patch-check-fill text-primary'}`}></i>
+                                {isDocumentVerified ? 'ID & Degree Verified' : 'Verified Educator'}
                             </span>
 
                             <span className="text-muted small d-none d-sm-inline">|</span>
@@ -479,8 +500,27 @@ export default function TeacherCard({
                                         <div className="flex-grow-1 min-w-0" style={{ fontSize: '0.84rem', lineHeight: '1.4' }}>
                                             <span className="fw-bold text-dark me-1">Qualification:</span>
                                             <span className="text-secondary fw-semibold" style={{ wordBreak: 'break-word', whiteSpace: 'normal' }}>
-                                                {qualification}
+                                                {qualificationSummary}
                                             </span>
+                                            {teachingCredentials && (
+                                                <div className="d-flex flex-wrap gap-1 mt-1">
+                                                    {teachingCredentials.split(',').map((cred) => cred.trim()).filter(Boolean).map((cred) => (
+                                                        <span
+                                                            key={cred}
+                                                            className="badge rounded-pill fw-semibold px-2 py-0"
+                                                            style={{
+                                                                backgroundColor: '#e0f2fe',
+                                                                color: '#0369a1',
+                                                                border: '1px solid #bae6fd',
+                                                                fontSize: '0.72rem',
+                                                            }}
+                                                        >
+                                                            <i className="bi bi-award me-1"></i>
+                                                            {cred}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
 
@@ -609,8 +649,21 @@ export default function TeacherCard({
                                         <div className="flex-grow-1 min-w-0" style={{ fontSize: '0.80rem', lineHeight: '1.35' }}>
                                             <span className="fw-bold text-dark me-1">Qualification:</span>
                                             <span className="text-secondary fw-semibold" style={{ wordBreak: 'break-word', whiteSpace: 'normal' }}>
-                                                {qualification}
+                                                {qualificationSummary}
                                             </span>
+                                            {teachingCredentials && (
+                                                <span
+                                                    className="badge rounded-pill fw-semibold px-2 py-0 ms-1"
+                                                    style={{
+                                                        backgroundColor: '#e0f2fe',
+                                                        color: '#0369a1',
+                                                        border: '1px solid #bae6fd',
+                                                        fontSize: '0.70rem',
+                                                    }}
+                                                >
+                                                    {teachingCredentials}
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
 
