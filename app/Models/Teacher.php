@@ -27,6 +27,8 @@ class Teacher extends Model
         'post_office',
         'days',
         'qualification',
+        'specialization',
+        'teaching_credentials',
         'timings',
         'hourly_rate',
         'is_flying_tutor',
@@ -58,6 +60,10 @@ class Teacher extends Model
 
     public function user(){
         return $this->hasOne(User::class, 'id', 'user_id');
+    }
+
+    public function verification(){
+        return $this->hasOne(TeacherVerification::class, 'teacher_id', 'id');
     }
 
     public function getQualificationNameAttribute() {

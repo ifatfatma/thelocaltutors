@@ -143,6 +143,9 @@ class FrontController extends Controller
             'location_formatted' => $locationFormatted,
             'qualification' => $qualification,
             'qualification_name' => $qualification,
+            'specialization' => ($teacher?->specialization ?: null) ?? ($teacherUser?->teachermore?->specialization ?? null),
+            'teaching_credentials' => ($teacher?->teaching_credentials ?: null) ?? ($teacherUser?->teachermore?->teaching_credentials ?? null),
+            'is_document_verified' => isset(\App\Services\TeacherVerificationService::getApprovedVerifiedUserIds([(int) $teacherUserId])[(int) $teacherUserId]),
             'subjects' => $subjects,
             'subject_names' => $subjects,
             'boards' => $boards,
@@ -401,6 +404,8 @@ class FrontController extends Controller
                 'users.image',
                 'teachers.id as id',
                 'teachers.qualification',
+                'teachers.specialization',
+                'teachers.teaching_credentials',
                 'teachers.gender',
                 'teachers.description',
                 'teachers.state',
@@ -503,6 +508,7 @@ class FrontController extends Controller
 
             $teacherUserIds = array_unique(array_filter($teacherUserIds));
             $premiumUserMap = \App\Services\TeacherSubscriptionService::getActivePremiumUserIds($teacherUserIds);
+            $verifiedUserMap = \App\Services\TeacherVerificationService::getApprovedVerifiedUserIds($teacherUserIds);
             $ratingsStats = [];
             if (!empty($teacherUserIds)) {
                 $ratingsQuery = TeacherReview::whereIn('teacher_id', $teacherUserIds);
@@ -520,7 +526,7 @@ class FrontController extends Controller
             $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
             $pendingTeacherMap = \App\Services\StudentUnlockService::getPendingTeacherIdMap($viewer);
 
-            return $teachers->map(function ($item) use ($lookup, $ratingsStats, $isNearby, $premiumUserMap, $viewer, $viewerFlags, $approvedTeacherMap, $pendingTeacherMap) {
+            return $teachers->map(function ($item) use ($lookup, $ratingsStats, $isNearby, $premiumUserMap, $verifiedUserMap, $viewer, $viewerFlags, $approvedTeacherMap, $pendingTeacherMap) {
                 if (!empty($item->qualification)) {
                     $qIds = array_filter(array_map('trim', explode(',', (string)$item->qualification)));
                     $names = array_filter(array_map(fn($id) => $lookup[$id] ?? (is_numeric($id) ? null : $id), $qIds));
@@ -562,6 +568,7 @@ class FrontController extends Controller
                 $item->rating = ($stat && $stat->review_count > 0 && $stat->avg_rating) ? round((float)$stat->avg_rating, 1) : null;
                 $item->review_count = $stat ? (int)$stat->review_count : 0;
                 $item->is_premium = isset($premiumUserMap[(int) $item->user_id]);
+                $item->is_document_verified = isset($verifiedUserMap[(int) $item->user_id]);
 
                 $tId = $item->id ? (int) $item->id : null;
                 $isOwnerOrAdmin = $viewerFlags['is_admin']
@@ -1207,6 +1214,8 @@ class FrontController extends Controller
                     'users.*',
                     'teachers.id as tid',
                     'teachers.qualification',
+                    'teachers.specialization',
+                    'teachers.teaching_credentials',
                     'teachers.gender',
                     'teachers.description',
                     'teachers.state',
@@ -1634,13 +1643,14 @@ class FrontController extends Controller
 
             $listUserIds = $lists->getCollection()->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
             $premiumUserMap = \App\Services\TeacherSubscriptionService::getActivePremiumUserIds($listUserIds);
+            $verifiedUserMap = \App\Services\TeacherVerificationService::getApprovedVerifiedUserIds($listUserIds);
 
             $viewer = Auth::user();
             $viewerFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($viewer);
             $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
             $pendingTeacherMap = \App\Services\StudentUnlockService::getPendingTeacherIdMap($viewer);
 
-            $lists->getCollection()->transform(function ($item) use ($lookup, $premiumUserMap, $viewer, $viewerFlags, $approvedTeacherMap, $pendingTeacherMap) {
+            $lists->getCollection()->transform(function ($item) use ($lookup, $premiumUserMap, $verifiedUserMap, $viewer, $viewerFlags, $approvedTeacherMap, $pendingTeacherMap) {
                 if (!empty($item->qualification)) {
                     $qIds = array_filter(array_map('trim', explode(',', (string)$item->qualification)));
                     $names = array_filter(array_map(fn($id) => $lookup[$id] ?? (is_numeric($id) ? null : $id), $qIds));
@@ -1675,6 +1685,7 @@ class FrontController extends Controller
 
                 $item->distance = isset($item->distance) && !is_null($item->distance) ? round((float)$item->distance, 2) : null;
                 $item->is_premium = isset($premiumUserMap[(int) ($item->user_id ?? $item->id)]);
+                $item->is_document_verified = isset($verifiedUserMap[(int) ($item->user_id ?? $item->id)]);
 
                 $tId = !empty($item->tid) ? (int) $item->tid : null;
                 $ownerUserId = (int) ($item->user_id ?? $item->id);

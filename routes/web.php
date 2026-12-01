@@ -30,6 +30,7 @@ use App\Http\Controllers\AdminInstitutionController;
 use App\Http\Controllers\PublicInstitutionController;
 use App\Http\Controllers\TeacherDiscoveryController;
 use App\Http\Controllers\TeacherSubscriptionController;
+use App\Http\Controllers\TeacherVerificationController;
 use App\Http\Controllers\StudentUnlockController;
 
 // Web Installer Routes
@@ -88,6 +89,11 @@ Route::get('unlock-requests', [StudentUnlockController::class, 'adminIndex'])->n
 Route::get('unlock-requests/{id}/screenshot', [StudentUnlockController::class, 'adminScreenshot'])->name('admin.unlock_requests.screenshot');
 Route::post('unlock-requests/{id}/approve', [StudentUnlockController::class, 'adminApprove'])->name('admin.unlock_requests.approve');
 Route::post('unlock-requests/{id}/reject', [StudentUnlockController::class, 'adminReject'])->name('admin.unlock_requests.reject');
+
+// High-Security Teacher Document Verification Review Queue
+Route::get('teacher-verifications', [TeacherVerificationController::class, 'adminIndex'])->name('admin.teacher_verifications.index');
+Route::post('teacher-verifications/{id}/approve', [TeacherVerificationController::class, 'adminApprove'])->name('admin.teacher_verifications.approve');
+Route::post('teacher-verifications/{id}/reject', [TeacherVerificationController::class, 'adminReject'])->name('admin.teacher_verifications.reject');
 Route::get('coursefeedback',[CourseController::class,'coursefeedback'])->name('coursefeedback.list');
 Route::get('coursefeedback/accept/{id}',[CourseController::class,'acceptcoursefeedback'])->name('coursefeedback.accept');
 Route::delete('feedback/{id}/delete',[CourseController::class,'destroycoursefeedback'])->name('coursefeedback.destroy');
@@ -244,6 +250,11 @@ Route::delete('/searchhistory/{id}/delete',[FrontController::class,'searchdestro
         Route::post('/dashboard/institution/inquiries/{id}/status', [InstitutionDashboardController::class, 'updateInquiryStatus'])->name('front.dashboard.institution.inquiries.status');
     });
 
+    // Protected Encrypted Verification Document Stream (strictly Admin OR owning Teacher — HTTP 403 for Students/others)
+    Route::get('/verification-document/{id}/{docType}', [TeacherVerificationController::class, 'viewDocument'])
+        ->whereIn('docType', ['id_doc', 'qual_doc'])
+        ->name('verification.document.view');
+
     // Student-Only ₹9 Teacher Contact & Live Location Unlock Payment Submission
     Route::post('/dashboard/teacher-unlock/submit', [StudentUnlockController::class, 'submitUnlockPayment'])
         ->middleware(['user_role:student'])
@@ -265,6 +276,9 @@ Route::delete('/searchhistory/{id}/delete',[FrontController::class,'searchdestro
 
         // Teacher-Only Subscription Plan UPI Payment Submission
         Route::post('/dashboard/subscription/submit-upi', [TeacherSubscriptionController::class, 'submitUpiPayment'])->name('front.dashboard.subscription.submit_upi');
+
+        // Teacher-Only Encrypted Document Verification Upload
+        Route::post('/dashboard/verification/submit', [TeacherVerificationController::class, 'submit'])->name('teacher.verification.submit');
     });
     Route::post('ChangePasswordPost',[FontDashboardController::class,'ChangePasswordPost'])->name('front.changepassword.post'); 
     Route::post('/logout',[FontDashboardController::class, 'logout'])->name('front.logout');

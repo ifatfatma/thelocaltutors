@@ -3,6 +3,7 @@ import { Head, Link, usePage, router } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import IndiaLocationSelector from '../../Components/IndiaLocationSelector';
 import PreferredAreasInput from '../../Components/PreferredAreasInput';
+import TeacherVerificationCard from '../../Components/TeacherVerificationCard';
 import MapLocationPicker from '../../components/MapLocationPicker';
 import RichTextEditor from '../../components/RichTextEditor';
 import axios from 'axios';
@@ -10,6 +11,7 @@ import axios from 'axios';
 export default function EditProfile({
     userdetails = {},
     teacherdetails = {},
+    teacherVerification = null,
     studentprofile = {},
     institutiondetails = null,
     institutionType = null,
@@ -77,6 +79,8 @@ export default function EditProfile({
         qualification: teacherdetails?.qualification
             ? (Array.isArray(teacherdetails.qualification) ? teacherdetails.qualification : teacherdetails.qualification.split(',').map(s => s.trim()))
             : [],
+        specialization: teacherdetails?.specialization || '',
+        teaching_credentials: teacherdetails?.teaching_credentials || '',
         teaching_mode: teacherdetails?.teaching_mode
             ? (Array.isArray(teacherdetails.teaching_mode) ? teacherdetails.teaching_mode : teacherdetails.teaching_mode.split(',').map(s => s.trim()))
             : [],
@@ -1786,19 +1790,80 @@ export default function EditProfile({
                                                 Other
                                             </button>
                                         </div>
-                                        {showOtherQualification && (
+                                            {showOtherQualification && (
                                             <div className="mt-2">
                                                 <input
                                                     type="text"
                                                     className="form-control form-control-sm"
-                                                    placeholder="Enter custom qualification(s), e.g. B.Tech, MCA, B.Ed (comma-separated)"
+                                                    placeholder="Enter custom qualification(s), e.g. B.Tech, M.Sc, B.A., M.A., B.Com, M.Com, MCA, Ph.D, Diploma (comma-separated)"
                                                     value={otherQualification}
                                                     onChange={(e) => setOtherQualification(e.target.value)}
                                                 />
                                                 <div className="form-text small text-muted">
-                                                    Enter any additional qualifications or degrees manually.
+                                                    Enter any additional degrees or qualifications manually.
                                                 </div>
                                             </div>
+                                        )}
+                                    </div>
+
+                                    {/* Specialization / Major & Teaching Credentials */}
+                                    <div className="col-md-6">
+                                        <label className="form-label small fw-semibold text-secondary">
+                                            Specialization / Major
+                                        </label>
+                                        <input
+                                            type="text"
+                                            className={`form-control ${fieldErrors.specialization ? 'is-invalid' : ''}`}
+                                            placeholder="e.g. Mathematics, Computer Science, English Literature"
+                                            value={form.specialization}
+                                            onChange={(e) => setForm({ ...form, specialization: e.target.value })}
+                                        />
+                                        <div className="form-text small text-muted">
+                                            Displayed alongside your highest degree on your public tutor card.
+                                        </div>
+                                        {fieldErrors.specialization && (
+                                            <div className="invalid-feedback d-block">{fieldErrors.specialization[0]}</div>
+                                        )}
+                                    </div>
+
+                                    <div className="col-md-6">
+                                        <label className="form-label small fw-semibold text-secondary">
+                                            Teaching Credentials / Certifications (Optional)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            className={`form-control ${fieldErrors.teaching_credentials ? 'is-invalid' : ''}`}
+                                            placeholder="e.g. B.Ed, UGC NET, GATE, CTET, Certified Trainer"
+                                            value={form.teaching_credentials}
+                                            onChange={(e) => setForm({ ...form, teaching_credentials: e.target.value })}
+                                        />
+                                        <div className="d-flex flex-wrap gap-1 mt-1">
+                                            {['B.Ed', 'UGC NET', 'GATE', 'CTET', 'Certified Trainer'].map((cred) => {
+                                                const currentParts = String(form.teaching_credentials || '')
+                                                    .split(',')
+                                                    .map((s) => s.trim())
+                                                    .filter(Boolean);
+                                                const active = currentParts.some((p) => p.toLowerCase() === cred.toLowerCase());
+                                                return (
+                                                    <button
+                                                        key={cred}
+                                                        type="button"
+                                                        className={`btn btn-sm rounded-pill px-2 py-0 border ${active ? 'btn-primary text-white' : 'btn-light text-secondary'}`}
+                                                        style={{ fontSize: '0.72rem' }}
+                                                        onClick={() => {
+                                                            const next = active
+                                                                ? currentParts.filter((p) => p.toLowerCase() !== cred.toLowerCase())
+                                                                : [...currentParts, cred];
+                                                            setForm({ ...form, teaching_credentials: next.join(', ') });
+                                                        }}
+                                                    >
+                                                        {active ? '✓ ' : '+ '}{cred}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        {fieldErrors.teaching_credentials && (
+                                            <div className="invalid-feedback d-block">{fieldErrors.teaching_credentials[0]}</div>
                                         )}
                                     </div>
 
@@ -1947,6 +2012,11 @@ export default function EditProfile({
                                     )}
                                 </div>
                             </form>
+
+                            {/* High-Security Document Verification Section (Teachers Only, separate form) */}
+                            {isTeacher && (
+                                <TeacherVerificationCard initialVerification={teacherVerification} />
+                            )}
                         </div>
                     </div>
                 </div>

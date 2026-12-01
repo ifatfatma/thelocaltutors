@@ -2,8 +2,9 @@ import React from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import TeacherSubscriptionCard from '../../Components/TeacherSubscriptionCard';
+import TeacherVerificationCard from '../../Components/TeacherVerificationCard';
 
-export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 0 }, subscriptionSummary = null, studentUnlocks = [] }) {
+export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 0 }, subscriptionSummary = null, teacherVerification = null, studentUnlocks = [] }) {
     const { auth } = usePage().props;
     const user = auth?.user || {};
 
@@ -156,6 +157,11 @@ export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 
                 {/* Teacher-Only Compact One-Line Subscription Bar (Never visible to Students) */}
                 {isTeacher && subscriptionSummary && (
                     <TeacherSubscriptionCard summary={subscriptionSummary} variant="compact" />
+                )}
+
+                {/* Teacher-Only Encrypted Document Verification Card (Never visible to Students) */}
+                {isTeacher && teacherVerification && (
+                    <TeacherVerificationCard initialVerification={teacherVerification} compact={true} />
                 )}
 
                 <div className="row g-4">

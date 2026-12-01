@@ -71,6 +71,9 @@ class FrontUserController extends Controller
         $isStudent = $roleFlags['is_student'];
         $isInstitution = $roleFlags['is_institution'];
         $teacherdetails = $isTeacher ? Teacher::where('user_id', Auth::user()->id)->first() : null;
+        $teacherVerification = $isTeacher
+            ? \App\Services\TeacherVerificationService::getTeacherVerificationSummary($userdetails)
+            : null;
         $studentprofile = $isStudent ? StudentProfile::where('user_id', Auth::user()->id)->first() : null;
         $institutiondetails = $isInstitution ? $this->resolveInstitutionForUser($userdetails, true) : null;
         $institutionType = $institutiondetails?->institution_type
@@ -87,7 +90,7 @@ class FrontUserController extends Controller
         $days = CustomData::where('key_name','days')->orderBy('name','asc')->get();
 
         return Inertia::render('Dashboard/EditProfile', compact(
-            'userdetails','teacherdetails','studentprofile','institutiondetails','institutionType','addressIncomplete','resolvedAddress','states','boards','subjects','qualifications','modes','days'
+            'userdetails','teacherdetails','teacherVerification','studentprofile','institutiondetails','institutionType','addressIncomplete','resolvedAddress','states','boards','subjects','qualifications','modes','days'
         ));
     }
 
@@ -247,9 +250,11 @@ class FrontUserController extends Controller
 
         if (strtolower((string)$teacherbasic->type) === 'teacher') {
             $request->validate([
-                'hourly_rate'     => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
-                'is_flying_tutor' => ['nullable', 'boolean'],
-                'preferred_areas' => ['nullable', 'string', 'max:1000'],
+                'hourly_rate'          => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
+                'is_flying_tutor'      => ['nullable', 'boolean'],
+                'preferred_areas'      => ['nullable', 'string', 'max:1000'],
+                'specialization'       => ['nullable', 'string', 'max:191'],
+                'teaching_credentials' => ['nullable', 'string', 'max:255'],
             ], [
                 'hourly_rate.numeric' => 'Hourly tuition fee must be a valid number.',
                 'hourly_rate.min'     => 'Hourly tuition fee cannot be negative.',
@@ -436,7 +441,9 @@ class FrontUserController extends Controller
             $teacher->description   = \App\Helpers\HtmlSanitizer::clean($request->description);
             $teacher->whatsapp      = $request->whatsapp ?? '';
             $teacher->experience    = $request->experience ?? '';
-            $teacher->qualification = !empty($request->qualification) ? (is_array($request->qualification) ? implode(',', $request->qualification) : $request->qualification) : null;
+            $teacher->qualification        = !empty($request->qualification) ? (is_array($request->qualification) ? implode(',', $request->qualification) : $request->qualification) : null;
+            $teacher->specialization       = $request->filled('specialization') ? trim((string)$request->specialization) : null;
+            $teacher->teaching_credentials = $request->filled('teaching_credentials') ? trim((string)$request->teaching_credentials) : null;
             $teacher->teaching_mode = !empty($request->teaching_mode) ? (is_array($request->teaching_mode) ? implode(',', $request->teaching_mode) : $request->teaching_mode) : null;
             $teacher->board         = !empty($request->board) ? (is_array($request->board) ? implode(',', $request->board) : $request->board) : null;
             $teacher->subjects      = !empty($request->subjects) ? (is_array($request->subjects) ? implode(',', $request->subjects) : $request->subjects) : null;
