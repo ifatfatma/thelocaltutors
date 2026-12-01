@@ -43,9 +43,12 @@ class OtpService
 
         if ($user && isset($user->is_active) && (int)$user->is_active === 0 && $action === 'login') {
             return [
-                'success' => false,
-                'status'  => 403,
-                'message' => 'Your account is not verified yet. Please verify your registration via Email OTP first.',
+                'success'               => false,
+                'status'                => 403,
+                'requires_verification' => true,
+                'email'                 => $user->email,
+                'masked_email'          => self::maskEmail($user->email),
+                'message'               => 'Your account is not verified yet. Please verify your registration via Email OTP first.',
             ];
         }
 

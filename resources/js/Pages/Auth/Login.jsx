@@ -29,6 +29,93 @@ export default function Login({ isAdminLogin = false }) {
     const [successMsg, setSuccessMsg] = useState(flash?.success || flash?.message || '');
     const [loading, setLoading] = useState(false);
 
+    // Inline Registration Email OTP Verification (for unverified accounts returning after browser close)
+    const [verifyFlow, setVerifyFlow] = useState({
+        active: false,
+        email: '',
+        maskedEmail: '',
+        otp: '',
+        otpSent: false,
+        cooldown: 0,
+        loading: false,
+    });
+
+    useEffect(() => {
+        if (verifyFlow.cooldown <= 0) return;
+        const timer = setInterval(() => {
+            setVerifyFlow((prev) => (prev.cooldown > 0 ? { ...prev, cooldown: prev.cooldown - 1 } : prev));
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [verifyFlow.cooldown]);
+
+    const handleResendVerificationOtp = async (e) => {
+        if (e) e.preventDefault();
+        const target = (verifyFlow.email || '').trim();
+        if (!target) {
+            setErrorMsg('Please enter your registered email address or mobile number.');
+            return;
+        }
+        setVerifyFlow((prev) => ({ ...prev, loading: true }));
+        setErrorMsg('');
+        setSuccessMsg('');
+        try {
+            const res = await axios.post('/auth/register-email-otp/resend', { email: target });
+            setVerifyFlow((prev) => ({
+                ...prev,
+                loading: false,
+                otpSent: true,
+                email: res.data?.email || prev.email,
+                maskedEmail: res.data?.masked_email || prev.maskedEmail || target,
+                cooldown: res.data?.cooldown || 60,
+            }));
+            setSuccessMsg(res.data?.message || 'A new 6-digit verification code has been sent to your email.');
+        } catch (err) {
+            const data = err.response?.data || {};
+            setVerifyFlow((prev) => ({
+                ...prev,
+                loading: false,
+                cooldown: data.cooldown || prev.cooldown,
+            }));
+            setErrorMsg(data.message || 'Unable to resend verification OTP. Please check your email.');
+        }
+    };
+
+    const handleCompleteRegistrationVerify = async (e) => {
+        e.preventDefault();
+        const cleanOtp = (verifyFlow.otp || '').replace(/\D/g, '');
+        if (cleanOtp.length !== 6) {
+            setErrorMsg('Please enter the complete 6-digit verification code.');
+            return;
+        }
+        setVerifyFlow((prev) => ({ ...prev, loading: true }));
+        setErrorMsg('');
+        setSuccessMsg('');
+        try {
+            const res = await axios.post('/RegisterPostOtp', {
+                email: verifyFlow.email,
+                otp: cleanOtp,
+            });
+            const verifiedEmail = verifyFlow.email;
+            setVerifyFlow({
+                active: false,
+                email: '',
+                maskedEmail: '',
+                otp: '',
+                otpSent: false,
+                cooldown: 0,
+                loading: false,
+            });
+            if (verifiedEmail) {
+                setOtpEmail(verifiedEmail);
+                setPwdForm((prev) => ({ ...prev, user_mobile: prev.user_mobile || verifiedEmail }));
+            }
+            setSuccessMsg(res.data?.message || 'Email verified successfully! Your account is now active — please sign in below.');
+        } catch (err) {
+            setVerifyFlow((prev) => ({ ...prev, loading: false }));
+            setErrorMsg(err.response?.data?.message || 'Invalid or expired verification code. Please try again.');
+        }
+    };
+
     useEffect(() => {
         if (flash?.error) setErrorMsg(flash.error);
         if (flash?.success || flash?.message) setSuccessMsg(flash.success || flash.message);
@@ -91,6 +178,16 @@ export default function Login({ isAdminLogin = false }) {
             if (err.response?.status === 429) {
                 setCooldown(err.response.data.cooldown || 30);
                 setErrorMsg(err.response.data.message);
+            } else if (err.response?.status === 403 && err.response?.data?.requires_verification) {
+                setErrorMsg(err.response.data.message);
+                setVerifyFlow((prev) => ({
+                    ...prev,
+                    active: true,
+                    email: err.response.data.email || otpEmail,
+                    maskedEmail: err.response.data.masked_email || otpEmail,
+                    otp: '',
+                    otpSent: false,
+                }));
             } else {
                 setErrorMsg(err.response?.data?.message || 'Failed to send OTP. Please check your email.');
             }
@@ -153,6 +250,16 @@ export default function Login({ isAdminLogin = false }) {
             setLoading(false);
             if (err.response?.status === 422) {
                 setErrors(err.response.data.errors || {});
+            } else if (err.response?.status === 403 && err.response?.data?.requires_verification) {
+                setErrorMsg(err.response.data.message || 'Your account is not verified yet.');
+                setVerifyFlow((prev) => ({
+                    ...prev,
+                    active: true,
+                    email: err.response.data.email || pwdForm.user_mobile,
+                    maskedEmail: err.response.data.masked_email || pwdForm.user_mobile,
+                    otp: '',
+                    otpSent: false,
+                }));
             } else if (err.response?.status === 400 || err.response?.status === 403) {
                 setErrorMsg(err.response.data.message || 'Invalid credentials');
             } else {
@@ -200,6 +307,79 @@ export default function Login({ isAdminLogin = false }) {
                 <div className="alert alert-danger d-flex align-items-center mb-4">
                     <i className="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0"></i>
                     <div>{errorMsg}</div>
+                </div>
+            )}
+
+            {/* INLINE REGISTRATION EMAIL VERIFICATION PANEL (for unverified accounts) */}
+            {verifyFlow.active && (
+                <div className="card border border-warning rounded-4 bg-warning-subtle bg-opacity-25 p-3 mb-4">
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                        <span className="fw-bold text-dark small d-flex align-items-center gap-1">
+                            <i className="bi bi-envelope-exclamation-fill text-warning"></i>
+                            <span>Complete Registration Email Verification</span>
+                        </span>
+                        <button
+                            type="button"
+                            className="btn-close"
+                            style={{ fontSize: '0.65rem' }}
+                            aria-label="Close"
+                            onClick={() => setVerifyFlow((prev) => ({ ...prev, active: false }))}
+                        />
+                    </div>
+
+                    <div className="mb-2">
+                        <label className="form-label small fw-semibold text-secondary mb-1">
+                            Registered Email or 10-Digit Mobile
+                        </label>
+                        <div className="input-group input-group-sm">
+                            <input
+                                type="text"
+                                className="form-control"
+                                placeholder="Enter registered email or mobile"
+                                value={verifyFlow.email}
+                                onChange={(e) => setVerifyFlow((prev) => ({ ...prev, email: e.target.value }))}
+                            />
+                            <button
+                                type="button"
+                                className="btn btn-primary fw-semibold"
+                                onClick={handleResendVerificationOtp}
+                                disabled={verifyFlow.loading || verifyFlow.cooldown > 0}
+                            >
+                                {verifyFlow.loading
+                                    ? 'Sending...'
+                                    : verifyFlow.cooldown > 0
+                                    ? `Wait ${verifyFlow.cooldown}s`
+                                    : verifyFlow.otpSent
+                                    ? 'Resend OTP'
+                                    : 'Send OTP'}
+                            </button>
+                        </div>
+                    </div>
+
+                    <form onSubmit={handleCompleteRegistrationVerify} className="mt-2">
+                        <label className="form-label small fw-semibold text-secondary mb-1">
+                            Enter 6-Digit Email Verification OTP
+                        </label>
+                        <div className="input-group input-group-sm">
+                            <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength="6"
+                                className="form-control fw-bold text-center"
+                                style={{ letterSpacing: '0.35rem' }}
+                                placeholder="000000"
+                                value={verifyFlow.otp}
+                                onChange={(e) => setVerifyFlow((prev) => ({ ...prev, otp: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                            />
+                            <button
+                                type="submit"
+                                className="btn btn-success fw-semibold"
+                                disabled={verifyFlow.loading || verifyFlow.otp.length !== 6}
+                            >
+                                Verify &amp; Activate
+                            </button>
+                        </div>
+                    </form>
                 </div>
             )}
 
@@ -435,12 +615,30 @@ export default function Login({ isAdminLogin = false }) {
 
             {/* Bottom Links */}
             <div className="text-center mt-4 pt-2 border-top">
-                <p className="text-muted small mb-0">
+                <p className="text-muted small mb-2">
                     Don't have an account?{' '}
                     <Link href="/register" className="fw-semibold text-primary text-decoration-none">
                         Create Account
                     </Link>
                 </p>
+                {!isAdminLogin && !verifyFlow.active && (
+                    <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-decoration-none small text-secondary"
+                        onClick={() => {
+                            setErrorMsg('');
+                            setSuccessMsg('');
+                            setVerifyFlow((prev) => ({
+                                ...prev,
+                                active: true,
+                                email: otpEmail || pwdForm.user_mobile || prev.email,
+                            }));
+                        }}
+                    >
+                        <i className="bi bi-envelope-arrow-up me-1"></i>
+                        Unverified account? <strong>Resend Verification OTP</strong>
+                    </button>
+                )}
             </div>
         </AuthLayout>
     );

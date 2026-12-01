@@ -36,7 +36,11 @@ class FrontAuthController extends Controller
         $userCheck = User::where($field, $loginInput)->first();
         if ($userCheck && isset($userCheck->is_active) && (int)$userCheck->is_active === 0) {
             return response()->json([
-                'message' => 'Your account is not verified yet. Please verify your registration via Email OTP before signing in.',
+                'success'               => false,
+                'requires_verification' => true,
+                'email'                 => $userCheck->email,
+                'masked_email'          => OtpService::maskEmail($userCheck->email),
+                'message'               => 'Your account is not verified yet. Please verify your registration via Email OTP before signing in.',
             ], 403);
         }
 
@@ -127,18 +131,20 @@ class FrontAuthController extends Controller
                 $slug = $baseSlug . '-' . $counter++;
             }
 
-            Institution::create([
-                'user_id'             => $user->id,
-                'institution_type'    => $user->type,
-                'name'                => $instName,
-                'slug'                => $slug,
-                'email'               => $user->email,
-                'phone'               => $user->mobile,
-                'latitude'            => $request->latitude ?: null,
-                'longitude'           => $request->longitude ?: null,
-                'verification_status' => 'pending',
-                'is_active'           => true,
-            ]);
+            Institution::firstOrCreate(
+                ['user_id' => $user->id],
+                [
+                    'institution_type'    => $user->type,
+                    'name'                => $instName,
+                    'slug'                => $slug,
+                    'email'               => $user->email,
+                    'phone'               => $user->mobile,
+                    'latitude'            => $request->latitude ?: null,
+                    'longitude'           => $request->longitude ?: null,
+                    'verification_status' => 'pending',
+                    'is_active'           => true,
+                ]
+            );
         }
 
         // Force Email OTP verification via Brevo
@@ -345,19 +351,52 @@ class FrontAuthController extends Controller
     }
 
     /**
-     * Resend 6-digit Email OTP during registration.
+     * Resend 6-digit Email OTP for an unverified registration account.
+     * Works even after browser close / expired session using email or 10-digit mobile.
      */
     public function ResendRegisterOtp(Request $request)
     {
-        $email = strtolower(trim($request->email ?? Session::get('pending_register_email', '')));
-        if (empty($email)) {
+        $rawInput = trim((string) ($request->input('email') ?? $request->input('identifier') ?? Session::get('pending_register_email', '')));
+        if ($rawInput === '') {
             return response()->json([
                 'success' => false,
-                'message' => 'Registration session expired. Please submit the registration form again.',
-            ], 400);
+                'message' => 'Please enter your registered email address or 10-digit mobile number.',
+            ], 422);
         }
 
-        $result = OtpService::generateAndSendOtp($email, 'register');
+        $isEmail = filter_var($rawInput, FILTER_VALIDATE_EMAIL) !== false;
+        $user = $isEmail
+            ? User::where('email', strtolower($rawInput))->first()
+            : User::where('mobile', preg_replace('/\D+/', '', $rawInput))->first();
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No account found with this email or mobile number. Please register first.',
+            ], 404);
+        }
+
+        if ((int) ($user->is_active ?? 0) === 1) {
+            return response()->json([
+                'success'          => false,
+                'already_verified' => true,
+                'message'          => 'Your email is already verified! You can sign in directly.',
+            ], 422);
+        }
+
+        if (empty($user->email) || !filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No valid email address is associated with this account. Please register again.',
+            ], 422);
+        }
+
+        $result = OtpService::generateAndSendOtp($user->email, 'register');
+        if ($result['success'] ?? false) {
+            Session::put('pending_register_email', $user->email);
+            $result['email'] = $user->email;
+            $result['masked_email'] = OtpService::maskEmail($user->email);
+        }
 
         return response()->json($result, $result['status'] ?? 200);
     }
