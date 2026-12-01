@@ -157,6 +157,7 @@ class FrontController extends Controller
             'rating' => $realRating,
             'review_count' => $reviewCount,
             // Contact & Live Location fields: STRICTLY masked unless unlocked/approved/admin/owner
+            'is_unlocked' => $isUnlocked,
             'contact_unlocked' => $isUnlocked,
             'unlock_status' => $unlockInfo['status'],
             'unlock_request' => $unlockInfo['unlock_request'],
@@ -517,8 +518,9 @@ class FrontController extends Controller
             $viewer = Auth::user();
             $viewerFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($viewer);
             $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
+            $pendingTeacherMap = \App\Services\StudentUnlockService::getPendingTeacherIdMap($viewer);
 
-            return $teachers->map(function ($item) use ($lookup, $ratingsStats, $isNearby, $premiumUserMap, $viewer, $viewerFlags, $approvedTeacherMap) {
+            return $teachers->map(function ($item) use ($lookup, $ratingsStats, $isNearby, $premiumUserMap, $viewer, $viewerFlags, $approvedTeacherMap, $pendingTeacherMap) {
                 if (!empty($item->qualification)) {
                     $qIds = array_filter(array_map('trim', explode(',', (string)$item->qualification)));
                     $names = array_filter(array_map(fn($id) => $lookup[$id] ?? (is_numeric($id) ? null : $id), $qIds));
@@ -562,11 +564,20 @@ class FrontController extends Controller
                 $item->is_premium = isset($premiumUserMap[(int) $item->user_id]);
 
                 $tId = $item->id ? (int) $item->id : null;
-                $isUnlocked = $viewerFlags['is_admin']
-                    || ($viewer && (int) $viewer->id === (int) $item->user_id)
-                    || ($tId !== null && isset($approvedTeacherMap[$tId]));
+                $isOwnerOrAdmin = $viewerFlags['is_admin']
+                    || (!$viewerFlags['is_student'] && $viewer && (int) $viewer->id === (int) $item->user_id);
+                $isApprovedStudent = $viewerFlags['is_student'] && $tId !== null && isset($approvedTeacherMap[$tId]);
+                $isUnlocked = $isOwnerOrAdmin || $isApprovedStudent;
                 $item->teacher_id = $tId;
+                $item->is_unlocked = $isUnlocked;
                 $item->contact_unlocked = $isUnlocked;
+                $item->unlock_status = $isOwnerOrAdmin
+                    ? 'owner_or_admin'
+                    : ($isApprovedStudent
+                        ? 'approved'
+                        : ($viewerFlags['is_student']
+                            ? ($tId !== null && isset($pendingTeacherMap[$tId]) ? 'pending' : 'locked')
+                            : ($viewer ? 'non_student' : 'guest_locked')));
                 $item->has_coordinates = !empty($item->latitude) && !empty($item->longitude);
                 if (!$isUnlocked) {
                     $item->email = null;
@@ -1627,8 +1638,9 @@ class FrontController extends Controller
             $viewer = Auth::user();
             $viewerFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($viewer);
             $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
+            $pendingTeacherMap = \App\Services\StudentUnlockService::getPendingTeacherIdMap($viewer);
 
-            $lists->getCollection()->transform(function ($item) use ($lookup, $premiumUserMap, $viewer, $viewerFlags, $approvedTeacherMap) {
+            $lists->getCollection()->transform(function ($item) use ($lookup, $premiumUserMap, $viewer, $viewerFlags, $approvedTeacherMap, $pendingTeacherMap) {
                 if (!empty($item->qualification)) {
                     $qIds = array_filter(array_map('trim', explode(',', (string)$item->qualification)));
                     $names = array_filter(array_map(fn($id) => $lookup[$id] ?? (is_numeric($id) ? null : $id), $qIds));
@@ -1666,11 +1678,20 @@ class FrontController extends Controller
 
                 $tId = !empty($item->tid) ? (int) $item->tid : null;
                 $ownerUserId = (int) ($item->user_id ?? $item->id);
-                $isUnlocked = $viewerFlags['is_admin']
-                    || ($viewer && (int) $viewer->id === $ownerUserId)
-                    || ($tId !== null && isset($approvedTeacherMap[$tId]));
+                $isOwnerOrAdmin = $viewerFlags['is_admin']
+                    || (!$viewerFlags['is_student'] && $viewer && (int) $viewer->id === $ownerUserId);
+                $isApprovedStudent = $viewerFlags['is_student'] && $tId !== null && isset($approvedTeacherMap[$tId]);
+                $isUnlocked = $isOwnerOrAdmin || $isApprovedStudent;
                 $item->teacher_id = $tId;
+                $item->is_unlocked = $isUnlocked;
                 $item->contact_unlocked = $isUnlocked;
+                $item->unlock_status = $isOwnerOrAdmin
+                    ? 'owner_or_admin'
+                    : ($isApprovedStudent
+                        ? 'approved'
+                        : ($viewerFlags['is_student']
+                            ? ($tId !== null && isset($pendingTeacherMap[$tId]) ? 'pending' : 'locked')
+                            : ($viewer ? 'non_student' : 'guest_locked')));
                 $item->has_coordinates = !empty($item->latitude) && !empty($item->longitude);
                 if (!$isUnlocked) {
                     $item->email = null;
@@ -1753,13 +1774,24 @@ class FrontController extends Controller
             $viewer = Auth::user();
             $viewerFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($viewer);
             $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
+            $pendingTeacherMap = \App\Services\StudentUnlockService::getPendingTeacherIdMap($viewer);
 
-            $teachers = $teachers->map(function ($t) use ($viewer, $viewerFlags, $approvedTeacherMap) {
-                $isUnlocked = $viewerFlags['is_admin']
-                    || ($viewer && (int) $viewer->id === (int) $t->user_id)
-                    || isset($approvedTeacherMap[(int) $t->id]);
-                $t->teacher_id = (int) $t->id;
+            $teachers = $teachers->map(function ($t) use ($viewer, $viewerFlags, $approvedTeacherMap, $pendingTeacherMap) {
+                $tId = (int) $t->id;
+                $isOwnerOrAdmin = $viewerFlags['is_admin']
+                    || (!$viewerFlags['is_student'] && $viewer && (int) $viewer->id === (int) $t->user_id);
+                $isApprovedStudent = $viewerFlags['is_student'] && isset($approvedTeacherMap[$tId]);
+                $isUnlocked = $isOwnerOrAdmin || $isApprovedStudent;
+                $t->teacher_id = $tId;
+                $t->is_unlocked = $isUnlocked;
                 $t->contact_unlocked = $isUnlocked;
+                $t->unlock_status = $isOwnerOrAdmin
+                    ? 'owner_or_admin'
+                    : ($isApprovedStudent
+                        ? 'approved'
+                        : ($viewerFlags['is_student']
+                            ? (isset($pendingTeacherMap[$tId]) ? 'pending' : 'locked')
+                            : ($viewer ? 'non_student' : 'guest_locked')));
                 $t->has_coordinates = !empty($t->latitude) && !empty($t->longitude);
                 if (!$isUnlocked) {
                     $t->email = null;

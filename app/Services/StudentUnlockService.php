@@ -56,8 +56,8 @@ class StudentUnlockService
 
         $flags = EnsureUserRole::resolveRoleFlags($viewer);
 
-        // Admin or the teacher viewing their own profile always sees full details
-        if ($flags['is_admin'] || ($teacherUserId !== null && (int) $viewer->id === (int) $teacherUserId)) {
+        // Admin or the teacher (non-student) viewing their own profile always sees full details
+        if ($flags['is_admin'] || (!$flags['is_student'] && $teacherUserId !== null && (int) $viewer->id === (int) $teacherUserId)) {
             return [
                 'is_unlocked'    => true,
                 'status'         => 'owner_or_admin',
@@ -167,6 +167,32 @@ class StudentUnlockService
 
         $ids = StudentTeacherUnlock::where('student_user_id', $viewer->id)
             ->where('status', 'approved')
+            ->pluck('teacher_id')
+            ->all();
+
+        $map = [];
+        foreach ($ids as $id) {
+            $map[(int) $id] = true;
+        }
+        return $map;
+    }
+
+    /**
+     * Batch map of teacher_id => true for pending unlock requests of the given student.
+     */
+    public static function getPendingTeacherIdMap(?User $viewer): array
+    {
+        if (!$viewer || !Schema::hasTable('student_teacher_unlocks')) {
+            return [];
+        }
+
+        $flags = EnsureUserRole::resolveRoleFlags($viewer);
+        if (!$flags['is_student']) {
+            return [];
+        }
+
+        $ids = StudentTeacherUnlock::where('student_user_id', $viewer->id)
+            ->where('status', 'pending')
             ->pluck('teacher_id')
             ->all();
 

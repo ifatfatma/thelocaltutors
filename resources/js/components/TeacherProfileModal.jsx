@@ -44,25 +44,39 @@ export default function TeacherProfileModal({
     const isGuest = !currentUserId;
 
     const teacherUserId = teacher.user_id ? Number(teacher.user_id) : null;
-    const teacherId = teacher.id ? Number(teacher.id) : null;
-    const teacherEmail = teacher.email ? teacher.email.toLowerCase().trim() : null;
-    const teacherName = teacher.name ? teacher.name.toLowerCase().trim() : null;
 
-    // Determine if the currently logged-in user is viewing their OWN profile
+    // Only a non-student (Teacher/Admin) whose user_id matches teacher.user_id is viewing their own profile.
+    // Never compare currentUserId against teacher.id (teachers.id) or teacher.name, which causes false positives for students!
     const isSelf = Boolean(
-        currentUserId && (
-            (teacherUserId && currentUserId === teacherUserId) ||
-            (teacherId && currentUserId === teacherId) ||
-            (currentUserEmail && teacherEmail && currentUserEmail === teacherEmail) ||
-            (currentUserName && teacherName && currentUserName === teacherName)
-        )
+        !isStudentUser &&
+        currentUserId &&
+        teacherUserId &&
+        currentUserId === teacherUserId
     );
 
-    const effectiveUnlockStatus = localUnlockState?.unlock_status || teacher.unlock_status || (teacher.contact_unlocked ? 'approved' : (isGuest ? 'guest_locked' : 'locked'));
+    const effectiveUnlockStatus =
+        localUnlockState?.unlock_status ||
+        teacher.unlock_status ||
+        ((teacher.is_unlocked === true || teacher.contact_unlocked === true)
+            ? 'approved'
+            : isGuest
+            ? 'guest_locked'
+            : 'locked');
     const effectiveUnlockReq = localUnlockState?.unlock_request || teacher.unlock_request || null;
-    const isContactUnlocked = Boolean(
-        isAdmin || isSelf || teacher.contact_unlocked || effectiveUnlockStatus === 'approved'
-    );
+
+    // For Students, unlock is TRUE ONLY when the backend explicitly verified an approved ₹9 unlock record.
+    const isContactUnlocked = isStudentUser
+        ? Boolean(
+              (teacher.is_unlocked === true || teacher.contact_unlocked === true) &&
+              effectiveUnlockStatus === 'approved'
+          )
+        : Boolean(
+              isAdmin ||
+              isSelf ||
+              teacher.is_unlocked === true ||
+              teacher.contact_unlocked === true ||
+              effectiveUnlockStatus === 'owner_or_admin'
+          );
     const distanceKm = teacher?.distance !== undefined && teacher?.distance !== null
         ? parseFloat(teacher.distance).toFixed(1)
         : null;
