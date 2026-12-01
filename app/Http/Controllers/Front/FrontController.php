@@ -105,9 +105,33 @@ class FrontController extends Controller
         $reviewCount = $reviewQuery->count();
         $realRating = ($avgRating && $reviewCount > 0) ? round((float)$avgRating, 1) : null;
 
+        $teacherTableId = $teacher?->id ? (int) $teacher->id : null;
+        $teacherUserId = $teacherUser?->id ?? ($teacher?->user_id ?? $user?->id);
+        $unlockInfo = \App\Services\StudentUnlockService::getUnlockStatusForViewer(
+            Auth::user(),
+            $teacherTableId,
+            $teacherUserId ? (int) $teacherUserId : null
+        );
+        $isUnlocked = (bool) $unlockInfo['is_unlocked'];
+
+        $rawLat = ($teacher?->latitude ?: null) ?? ($teacherUser?->teachermore?->latitude ?? null);
+        $rawLng = ($teacher?->longitude ?: null) ?? ($teacherUser?->teachermore?->longitude ?? null);
+        $hasCoordinates = !empty($rawLat) && !empty($rawLng);
+
+        $fullAddressParts = array_filter([
+            $teacher?->address ?? null,
+            $teacher?->street ?? null,
+            $teacher?->block ?? null,
+            $city ?: null,
+            $state ?: null,
+            $teacher?->pincode ?? null,
+        ], fn ($v) => !empty(trim((string) $v)) && trim((string) $v) !== '0');
+        $fullAddress = !empty($fullAddressParts) ? implode(', ', array_unique($fullAddressParts)) : null;
+
         $teacherData = [
             'id' => $teacher?->id ?? $user?->id,
-            'user_id' => $teacherUser?->id ?? ($teacher?->user_id ?? $user?->id),
+            'teacher_id' => $teacherTableId,
+            'user_id' => $teacherUserId,
             'name' => $name,
             'image' => $img,
             'gender' => $gender,
@@ -132,8 +156,18 @@ class FrontController extends Controller
             'description' => $description,
             'rating' => $realRating,
             'review_count' => $reviewCount,
-            'latitude' => ($teacher?->latitude ?: null) ?? ($teacherUser?->teachermore?->latitude ?? null),
-            'longitude' => ($teacher?->longitude ?: null) ?? ($teacherUser?->teachermore?->longitude ?? null),
+            // Contact & Live Location fields: STRICTLY masked unless unlocked/approved/admin/owner
+            'contact_unlocked' => $isUnlocked,
+            'unlock_status' => $unlockInfo['status'],
+            'unlock_request' => $unlockInfo['unlock_request'],
+            'has_coordinates' => $hasCoordinates,
+            'mobile' => $isUnlocked ? ($teacherUser?->mobile ?: ($teacher?->mobile ?: null)) : null,
+            'whatsapp' => $isUnlocked ? ($teacher?->whatsapp ?: ($teacherUser?->mobile ?: null)) : null,
+            'email' => $isUnlocked ? ($teacherUser?->email ?: ($teacher?->email ?: null)) : null,
+            'full_address' => $isUnlocked ? $fullAddress : null,
+            'latitude' => $isUnlocked ? $rawLat : null,
+            'longitude' => $isUnlocked ? $rawLng : null,
+            'upi_config' => !$isUnlocked ? \App\Services\StudentUnlockService::getUpiConfig() : null,
         ];
 
         return response()->json([
@@ -480,7 +514,11 @@ class FrontController extends Controller
                     ->keyBy('teacher_id');
             }
 
-            return $teachers->map(function ($item) use ($lookup, $ratingsStats, $isNearby, $premiumUserMap) {
+            $viewer = Auth::user();
+            $viewerFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($viewer);
+            $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
+
+            return $teachers->map(function ($item) use ($lookup, $ratingsStats, $isNearby, $premiumUserMap, $viewer, $viewerFlags, $approvedTeacherMap) {
                 if (!empty($item->qualification)) {
                     $qIds = array_filter(array_map('trim', explode(',', (string)$item->qualification)));
                     $names = array_filter(array_map(fn($id) => $lookup[$id] ?? (is_numeric($id) ? null : $id), $qIds));
@@ -522,6 +560,22 @@ class FrontController extends Controller
                 $item->rating = ($stat && $stat->review_count > 0 && $stat->avg_rating) ? round((float)$stat->avg_rating, 1) : null;
                 $item->review_count = $stat ? (int)$stat->review_count : 0;
                 $item->is_premium = isset($premiumUserMap[(int) $item->user_id]);
+
+                $tId = $item->id ? (int) $item->id : null;
+                $isUnlocked = $viewerFlags['is_admin']
+                    || ($viewer && (int) $viewer->id === (int) $item->user_id)
+                    || ($tId !== null && isset($approvedTeacherMap[$tId]));
+                $item->teacher_id = $tId;
+                $item->contact_unlocked = $isUnlocked;
+                $item->has_coordinates = !empty($item->latitude) && !empty($item->longitude);
+                if (!$isUnlocked) {
+                    $item->email = null;
+                    $item->mobile = null;
+                    $item->whatsapp = null;
+                    $item->address = null;
+                    $item->latitude = null;
+                    $item->longitude = null;
+                }
 
                 return $item;
             })->values()->toArray();
@@ -1570,7 +1624,11 @@ class FrontController extends Controller
             $listUserIds = $lists->getCollection()->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
             $premiumUserMap = \App\Services\TeacherSubscriptionService::getActivePremiumUserIds($listUserIds);
 
-            $lists->getCollection()->transform(function ($item) use ($lookup, $premiumUserMap) {
+            $viewer = Auth::user();
+            $viewerFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($viewer);
+            $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
+
+            $lists->getCollection()->transform(function ($item) use ($lookup, $premiumUserMap, $viewer, $viewerFlags, $approvedTeacherMap) {
                 if (!empty($item->qualification)) {
                     $qIds = array_filter(array_map('trim', explode(',', (string)$item->qualification)));
                     $names = array_filter(array_map(fn($id) => $lookup[$id] ?? (is_numeric($id) ? null : $id), $qIds));
@@ -1605,6 +1663,28 @@ class FrontController extends Controller
 
                 $item->distance = isset($item->distance) && !is_null($item->distance) ? round((float)$item->distance, 2) : null;
                 $item->is_premium = isset($premiumUserMap[(int) ($item->user_id ?? $item->id)]);
+
+                $tId = !empty($item->tid) ? (int) $item->tid : null;
+                $ownerUserId = (int) ($item->user_id ?? $item->id);
+                $isUnlocked = $viewerFlags['is_admin']
+                    || ($viewer && (int) $viewer->id === $ownerUserId)
+                    || ($tId !== null && isset($approvedTeacherMap[$tId]));
+                $item->teacher_id = $tId;
+                $item->contact_unlocked = $isUnlocked;
+                $item->has_coordinates = !empty($item->latitude) && !empty($item->longitude);
+                if (!$isUnlocked) {
+                    $item->email = null;
+                    $item->mobile = null;
+                    $item->whatsapp = null;
+                    $item->address = null;
+                    $item->street = null;
+                    $item->block = null;
+                    $item->post_office = null;
+                    $item->police_station = null;
+                    $item->pincode = null;
+                    $item->latitude = null;
+                    $item->longitude = null;
+                }
 
                 return $item;
             });
@@ -1669,6 +1749,40 @@ class FrontController extends Controller
             } else {
                 $teachers = $allTeachers;
             }
+
+            $viewer = Auth::user();
+            $viewerFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($viewer);
+            $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
+
+            $teachers = $teachers->map(function ($t) use ($viewer, $viewerFlags, $approvedTeacherMap) {
+                $isUnlocked = $viewerFlags['is_admin']
+                    || ($viewer && (int) $viewer->id === (int) $t->user_id)
+                    || isset($approvedTeacherMap[(int) $t->id]);
+                $t->teacher_id = (int) $t->id;
+                $t->contact_unlocked = $isUnlocked;
+                $t->has_coordinates = !empty($t->latitude) && !empty($t->longitude);
+                if (!$isUnlocked) {
+                    $t->email = null;
+                    $t->mobile = null;
+                    $t->whatsapp = null;
+                    $t->address = null;
+                    $t->street = null;
+                    $t->block = null;
+                    $t->post_office = null;
+                    $t->police_station = null;
+                    $t->pincode = null;
+                    $t->latitude = null;
+                    $t->longitude = null;
+                    if ($t->relationLoaded('user') && $t->user) {
+                        $t->user->email = null;
+                        $t->user->mobile = null;
+                        $t->user->address = null;
+                        $t->user->area = null;
+                        $t->user->pincode = null;
+                    }
+                }
+                return $t;
+            })->values();
 
             return Inertia::render('Front/Team', [
                 'teachers' => $teachers,

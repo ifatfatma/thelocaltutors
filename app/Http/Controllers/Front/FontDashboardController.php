@@ -56,7 +56,12 @@ class FontDashboardController extends Controller
             ? \App\Services\TeacherSubscriptionService::getTeacherPlanSummary($user)
             : null;
 
-        return Inertia::render('Dashboard/Index', compact('pageData', 'subscriptionSummary'));
+        // Unlocked tutors list is strictly Student-only
+        $studentUnlocks = $flags['is_student']
+            ? \App\Services\StudentUnlockService::getStudentUnlocksList($user)
+            : [];
+
+        return Inertia::render('Dashboard/Index', compact('pageData', 'subscriptionSummary', 'studentUnlocks'));
     }
 
  

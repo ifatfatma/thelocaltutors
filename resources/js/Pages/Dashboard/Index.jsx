@@ -3,7 +3,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import TeacherSubscriptionCard from '../../Components/TeacherSubscriptionCard';
 
-export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 0 }, subscriptionSummary = null }) {
+export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 0 }, subscriptionSummary = null, studentUnlocks = [] }) {
     const { auth } = usePage().props;
     const user = auth?.user || {};
 
@@ -21,6 +21,8 @@ export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 
         )
     );
     const canManageTeaching = isTeacher || isAdmin;
+    const isStudent = Boolean(!isAdmin && !isTeacher && !isInstitution);
+    const unlocksList = Array.isArray(studentUnlocks) ? studentUnlocks : [];
 
     const institutionLinks = isInstitution
         ? [
@@ -179,6 +181,166 @@ export default function Index({ stats = { enrolled: 0, favourites: 0, searches: 
                         </div>
                     ))}
                 </div>
+
+                {/* Student-Only: Unlocked Tutors & ₹9 Contact Unlock Requests */}
+                {isStudent && (
+                    <div className="card border-0 shadow-sm rounded-4 overflow-hidden mt-5">
+                        <div className="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div>
+                                <h5 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                    <i className="bi bi-unlock-fill text-primary"></i>
+                                    <span>Unlocked Tutors &amp; Contact Requests (₹9)</span>
+                                </h5>
+                                <p className="text-muted small mb-0">
+                                    View your ₹9 tutor contact &amp; live location unlock requests and access unlocked phone, WhatsApp, address, and map directions.
+                                </p>
+                            </div>
+                            <Link href="/search" className="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                                <i className="bi bi-search me-1"></i>Browse Tutors
+                            </Link>
+                        </div>
+
+                        {unlocksList.length === 0 ? (
+                            <div className="p-4 text-center text-muted small">
+                                <i className="bi bi-geo-alt fs-2 d-block mb-2 opacity-50"></i>
+                                You haven&apos;t unlocked any tutor contact details yet. Open any tutor profile in Search to unlock their full contact &amp; live location for ₹9.
+                            </div>
+                        ) : (
+                            <div className="table-responsive">
+                                <table className="table table-hover align-middle mb-0">
+                                    <thead className="table-light small text-uppercase text-muted">
+                                        <tr>
+                                            <th className="ps-4">Tutor</th>
+                                            <th>Status &amp; Payment</th>
+                                            <th>Unlocked Contact &amp; Address</th>
+                                            <th className="text-end pe-4">Quick Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {unlocksList.map((item) => {
+                                            const isApproved = item.status === 'approved';
+                                            const waDigits = (item.whatsapp || item.mobile || '').replace(/\D/g, '');
+                                            const waUrl = waDigits
+                                                ? `https://wa.me/${waDigits.length === 10 ? `91${waDigits}` : waDigits}`
+                                                : null;
+                                            return (
+                                                <tr key={item.id}>
+                                                    <td className="ps-4">
+                                                        <div className="fw-bold text-dark">{item.teacher_name}</div>
+                                                        {item.teacher_subjects && (
+                                                            <div className="small text-muted text-truncate" style={{ maxWidth: '220px' }}>
+                                                                {item.teacher_subjects}
+                                                            </div>
+                                                        )}
+                                                        {(item.teacher_city || item.teacher_state) && (
+                                                            <div className="small text-secondary">
+                                                                <i className="bi bi-geo-alt me-1"></i>
+                                                                {[item.teacher_city, item.teacher_state].filter(Boolean).join(', ')}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        <span
+                                                            className={`badge rounded-pill px-3 py-1 text-capitalize ${
+                                                                isApproved
+                                                                    ? 'bg-success-subtle text-success border border-success'
+                                                                    : item.status === 'rejected'
+                                                                    ? 'bg-danger-subtle text-danger border border-danger'
+                                                                    : 'bg-warning-subtle text-warning-emphasis border border-warning'
+                                                            }`}
+                                                        >
+                                                            {isApproved ? 'Approved (Lifetime)' : item.status === 'rejected' ? 'Rejected' : 'Pending Verification'}
+                                                        </span>
+                                                        <div className="small text-muted mt-1">
+                                                            ₹{Number(item.amount || 9).toFixed(0)} &bull; UTR: <code>{item.transaction_id}</code>
+                                                        </div>
+                                                        <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                                            {item.created_at}
+                                                        </div>
+                                                        {item.status === 'rejected' && item.rejection_reason && (
+                                                            <div className="small text-danger mt-1">{item.rejection_reason}</div>
+                                                        )}
+                                                    </td>
+                                                    <td className="small">
+                                                        {isApproved ? (
+                                                            <div className="d-flex flex-column gap-1">
+                                                                {item.mobile && (
+                                                                    <div>
+                                                                        <i className="bi bi-telephone-fill text-success me-1"></i>
+                                                                        <a href={`tel:${item.mobile}`} className="text-dark fw-semibold text-decoration-none">
+                                                                            {item.mobile}
+                                                                        </a>
+                                                                    </div>
+                                                                )}
+                                                                {item.email && (
+                                                                    <div>
+                                                                        <i className="bi bi-envelope-fill text-primary me-1"></i>
+                                                                        <a href={`mailto:${item.email}`} className="text-secondary text-decoration-none">
+                                                                            {item.email}
+                                                                        </a>
+                                                                    </div>
+                                                                )}
+                                                                {item.full_address && (
+                                                                    <div className="text-secondary" style={{ maxWidth: '280px' }}>
+                                                                        <i className="bi bi-house-door-fill text-muted me-1"></i>
+                                                                        {item.full_address}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-muted">
+                                                                <i className="bi bi-lock-fill me-1"></i>
+                                                                Unlocks once Admin verifies your ₹9 payment
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="text-end pe-4">
+                                                        {isApproved ? (
+                                                            <div className="d-inline-flex flex-wrap gap-1 justify-content-end">
+                                                                {item.mobile && (
+                                                                    <a
+                                                                        href={`tel:${item.mobile}`}
+                                                                        className="btn btn-sm btn-success rounded-pill px-2 py-1"
+                                                                        title="Call Tutor"
+                                                                    >
+                                                                        <i className="bi bi-telephone-fill"></i>
+                                                                    </a>
+                                                                )}
+                                                                {waUrl && (
+                                                                    <a
+                                                                        href={waUrl}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="btn btn-sm btn-outline-success rounded-pill px-2 py-1"
+                                                                        title="Chat on WhatsApp"
+                                                                    >
+                                                                        <i className="bi bi-whatsapp"></i>
+                                                                    </a>
+                                                                )}
+                                                                {item.directions_url && (
+                                                                    <a
+                                                                        href={item.directions_url}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fw-semibold"
+                                                                    >
+                                                                        <i className="bi bi-cursor-fill me-1"></i>Directions
+                                                                    </a>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-muted small">—</span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
         </FrontLayout>
     );
