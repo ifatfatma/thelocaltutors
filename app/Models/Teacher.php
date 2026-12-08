@@ -12,15 +12,9 @@ class Teacher extends Model
 
     protected $fillable = [
         'user_id',
-        'gender',        
+        'gender',
         'description',
-        'name',
         'address',
-        'email',
-        'mobile',
-        'username',
-        'image',
-        'is_active',
         'street',
         'block',
         'police_station',
@@ -44,7 +38,6 @@ class Teacher extends Model
         'latitude',
         'longitude',
         'whatsapp',
-        'type',
     ];
 
     protected $casts = [
