@@ -163,6 +163,21 @@ class TeacherSubscriptionController extends Controller
         ]);
 
         $teacherName = $sub->user?->name ?? 'Teacher';
+        try {
+            if ($sub->user_id) {
+                \App\Services\FirebasePushService::sendToUser(
+                    (int) $sub->user_id,
+                    'Premium Subscription Activated!',
+                    "Congratulations! Your Premium Tutor subscription is now active until {$endsAt->format('d M Y')}.",
+                    '/dashboard',
+                    ['type' => 'subscription_approved'],
+                    Auth::id()
+                );
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking push notification
+        }
+
         return redirect()->back()->with(
             'success',
             "Approved! {$teacherName}'s Premium subscription is now active until {$endsAt->format('d M Y')}."
@@ -188,6 +203,21 @@ class TeacherSubscriptionController extends Controller
         ]);
 
         $teacherName = $sub->user?->name ?? 'Teacher';
+        try {
+            if ($sub->user_id) {
+                \App\Services\FirebasePushService::sendToUser(
+                    (int) $sub->user_id,
+                    'Subscription Payment Update',
+                    'Your subscription payment could not be verified: ' . $sub->rejection_reason,
+                    '/dashboard',
+                    ['type' => 'subscription_rejected'],
+                    Auth::id()
+                );
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking push notification
+        }
+
         return redirect()->back()->with('success', "Rejected {$teacherName}'s subscription request.");
     }
 }

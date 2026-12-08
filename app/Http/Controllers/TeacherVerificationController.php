@@ -212,6 +212,21 @@ class TeacherVerificationController extends Controller
         ]);
 
         $teacherName = $verification->user?->name ?? 'Teacher';
+        try {
+            if ($verification->user_id) {
+                \App\Services\FirebasePushService::sendToUser(
+                    (int) $verification->user_id,
+                    'Documents Verified! Badge Activated',
+                    'Your ID and qualification documents have been approved. Your Verified Educator badge is now live!',
+                    '/editprofile',
+                    ['type' => 'verification_approved'],
+                    Auth::id()
+                );
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking push notification
+        }
+
         return redirect()->back()->with('success', "Approved! {$teacherName} is now a Document-Verified Educator.");
     }
 
@@ -237,6 +252,21 @@ class TeacherVerificationController extends Controller
         ]);
 
         $teacherName = $verification->user?->name ?? 'Teacher';
+        try {
+            if ($verification->user_id) {
+                \App\Services\FirebasePushService::sendToUser(
+                    (int) $verification->user_id,
+                    'Document Verification Action Required',
+                    'Your verification documents need attention: ' . $verification->rejection_reason,
+                    '/editprofile',
+                    ['type' => 'verification_rejected'],
+                    Auth::id()
+                );
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking push notification
+        }
+
         return redirect()->back()->with('success', "Rejected {$teacherName}'s document verification request.");
     }
 }

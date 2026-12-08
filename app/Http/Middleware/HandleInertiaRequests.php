@@ -114,6 +114,7 @@ class HandleInertiaRequests extends Middleware
             'categories' => fn () => CourseCategory::where('is_active', 1)->orderBy('title', 'asc')->get(['id', 'title', 'slug']),
             'appName' => config('app.name', 'The Local Tutors'),
             'googleMapsApiKey' => config('services.google.maps_api_key', ''),
+            'firebasePush' => fn () => \App\Services\FirebasePushService::getPublicWebConfig(),
         ];
     }
 }

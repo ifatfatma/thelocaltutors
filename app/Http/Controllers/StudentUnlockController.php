@@ -186,6 +186,21 @@ class StudentUnlockController extends Controller
         $studentName = $unlock->student?->name ?? 'Student';
         $teacherName = $unlock->teacher?->user?->name ?? ($unlock->teacher?->name ?? 'Tutor');
 
+        try {
+            if ($unlock->student_user_id) {
+                \App\Services\FirebasePushService::sendToUser(
+                    (int) $unlock->student_user_id,
+                    'Tutor Contact & Location Unlocked!',
+                    "Your ₹9 unlock for {$teacherName} has been approved. View their phone, WhatsApp & live map pin now.",
+                    '/search?lookingfor=tutor',
+                    ['type' => 'unlock_approved', 'teacher_id' => $unlock->teacher_id],
+                    Auth::id()
+                );
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking push notification
+        }
+
         return redirect()->back()->with(
             'success',
             "Approved! {$studentName} now has permanent access to {$teacherName}'s contact details and live location."
@@ -211,6 +226,21 @@ class StudentUnlockController extends Controller
         ]);
 
         $studentName = $unlock->student?->name ?? 'Student';
+        try {
+            if ($unlock->student_user_id) {
+                \App\Services\FirebasePushService::sendToUser(
+                    (int) $unlock->student_user_id,
+                    'Unlock Payment Verification Update',
+                    'Your ₹9 tutor unlock payment could not be verified: ' . $unlock->rejection_reason,
+                    '/dashboard',
+                    ['type' => 'unlock_rejected', 'teacher_id' => $unlock->teacher_id],
+                    Auth::id()
+                );
+            }
+        } catch (\Throwable $e) {
+            // Non-blocking push notification
+        }
+
         return redirect()->back()->with('success', "Rejected {$studentName}'s ₹9 unlock request.");
     }
 }

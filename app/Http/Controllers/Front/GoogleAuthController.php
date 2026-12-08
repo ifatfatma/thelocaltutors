@@ -48,7 +48,7 @@ class GoogleAuthController extends Controller
                 ->with('error', 'Google Sign-In is not configured yet. Please add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your .env file.');
         }
 
-        $redirectUri = $this->resolveRedirectUri();
+        $redirectUri = $this->resolveRedirectUri($request);
 
         // CSRF protection state token
         $state = Str::random(40);
@@ -113,7 +113,7 @@ class GoogleAuthController extends Controller
 
         $clientId = trim((string) config('services.google.client_id'));
         $clientSecret = trim((string) config('services.google.client_secret'));
-        $redirectUri = $this->resolveRedirectUri();
+        $redirectUri = $this->resolveRedirectUri($request);
 
         if ($clientId === '' || $clientSecret === '') {
             return redirect()
@@ -195,15 +195,21 @@ class GoogleAuthController extends Controller
             }
             $institutionName = trim((string) Session::pull('google_oauth_institution_name', ''));
 
-            // 3. Match existing user by google_id or email
-            $user = User::where('google_id', $googleId)->first();
+            // 3. Match existing user by google_id or email (including soft-deleted rows to avoid unique email collisions)
+            $user = User::withTrashed()->where('google_id', $googleId)->first();
             if (!$user) {
-                $user = User::where('email', $email)->first();
+                $user = User::withTrashed()->where('email', $email)->first();
             }
 
             $isNewUser = false;
 
             if ($user) {
+                // If this email belonged to a soft-deleted record (e.g. rolled-back unverified signup), restore it cleanly
+                if (method_exists($user, 'trashed') && $user->trashed()) {
+                    $user->restore();
+                    $isNewUser = true;
+                }
+
                 // Link google_id and activate if previously unverified (preserve existing role/type!)
                 $dirty = false;
                 if (empty($user->google_id)) {
@@ -222,8 +228,17 @@ class GoogleAuthController extends Controller
                     $user->name = $name;
                     $dirty = true;
                 }
+                if (empty($user->type)) {
+                    $user->type = $registerType;
+                    $dirty = true;
+                }
                 if ($dirty) {
                     $user->save();
+                }
+
+                // Ensure role profile exists if a previously soft-deleted account was restored
+                if ($isNewUser && $user->type === 'teacher') {
+                    Teacher::firstOrCreate(['user_id' => $user->id]);
                 }
             } else {
                 $isNewUser = true;
@@ -311,13 +326,26 @@ class GoogleAuthController extends Controller
         }
     }
 
-    private function resolveRedirectUri(): string
+    private function resolveRedirectUri(?Request $request = null): string
     {
         $configured = trim((string) config('services.google.redirect'));
-        if ($configured !== '') {
-            return $configured;
+        $currentCallback = url('/auth/google/callback');
+
+        if ($configured === '') {
+            return $currentCallback;
         }
 
-        return url('/auth/google/callback');
+        // If the configured redirect URI points to a different host than the current request
+        // (e.g., live domain in .env while testing on 127.0.0.1 / localhost), use the active host's callback
+        // so the OAuth CSRF state cookie matches on return.
+        if ($request) {
+            $configuredHost = strtolower((string) (parse_url($configured, PHP_URL_HOST) ?? ''));
+            $requestHost = strtolower((string) $request->getHost());
+            if ($configuredHost !== '' && $requestHost !== '' && $configuredHost !== $requestHost) {
+                return $currentCallback;
+            }
+        }
+
+        return $configured;
     }
 }
