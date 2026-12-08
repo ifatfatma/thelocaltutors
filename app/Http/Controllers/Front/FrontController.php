@@ -185,6 +185,48 @@ class FrontController extends Controller
         return $this->getTeacherDetailsAjax($id);
     }
 
+    /**
+     * Strictly mask sensitive contact details, street address, and exact GPS coordinates
+     * on Teacher Eloquent collections passed to public Inertia pages (/, /team) unless
+     * the current viewer is Admin, the owning Teacher, or a Student with an approved ₹9 unlock.
+     */
+    private function sanitizePublicTeacherModels($teachers)
+    {
+        $viewer = Auth::user();
+        $viewerFlags = \App\Http\Middleware\EnsureUserRole::resolveRoleFlags($viewer);
+        $approvedTeacherMap = \App\Services\StudentUnlockService::getApprovedTeacherIdMap($viewer);
+
+        return $teachers->map(function ($teacher) use ($viewer, $viewerFlags, $approvedTeacherMap) {
+            $tId = $teacher->id ? (int) $teacher->id : null;
+            $ownerUserId = (int) ($teacher->user_id ?? 0);
+            $isOwnerOrAdmin = $viewerFlags['is_admin']
+                || (!$viewerFlags['is_student'] && $viewer && $ownerUserId > 0 && (int) $viewer->id === $ownerUserId);
+            $isApprovedStudent = $viewerFlags['is_student'] && $tId !== null && isset($approvedTeacherMap[$tId]);
+            $isUnlocked = $isOwnerOrAdmin || $isApprovedStudent;
+
+            $teacher->is_unlocked = $isUnlocked;
+            $teacher->contact_unlocked = $isUnlocked;
+
+            if (!$isUnlocked) {
+                $teacher->whatsapp = null;
+                $teacher->address = null;
+                $teacher->street = null;
+                $teacher->block = null;
+                $teacher->post_office = null;
+                $teacher->police_station = null;
+                $teacher->pincode = null;
+                $teacher->latitude = null;
+                $teacher->longitude = null;
+
+                if ($teacher->relationLoaded('user') && $teacher->user) {
+                    $teacher->user->makeHidden(['email', 'mobile', 'username', 'address', 'area', 'pincode', 'google_id']);
+                }
+            }
+
+            return $teacher;
+        })->values();
+    }
+
         //get course video link
         public function getCourseVideoAjax($courseid){
             $tchtxt='';
@@ -251,8 +293,12 @@ class FrontController extends Controller
                 $popularCategories = Common::homecoursecategory();
                 $courses = Course::with('category')->where('is_active',1)->latest('id')->take(6)->get();
                 $blogs = Common::blogs();
-                $teachers = Common::teachers();
-                $testimonialsQuery = TeacherReview::with(['student', 'teacher.user']);
+                $teachers = $this->sanitizePublicTeacherModels(Common::teachers());
+                $testimonialsQuery = TeacherReview::with([
+                    'student:id,name,image',
+                    'teacher:id,user_id,city,state',
+                    'teacher.user:id,name,image',
+                ]);
                 if (Schema::hasColumn('teacher_reviews', 'is_active')) {
                     $testimonialsQuery->where('is_active', 1);
                 }
@@ -1739,7 +1785,7 @@ class FrontController extends Controller
         } 
 
         public function team(Request $request){
-            $allTeachers = Common::teachers();
+            $allTeachers = $this->sanitizePublicTeacherModels(Common::teachers());
             $subjectParam = $request->get('subject');
 
             $selectedSubject = null;

@@ -29,10 +29,7 @@ class TeacherVerificationController extends Controller
             abort(403, $msg);
         }
 
-        $teacher = Teacher::firstOrCreate(
-            ['user_id' => $user->id],
-            ['name' => $user->name, 'email' => $user->email, 'mobile' => $user->mobile]
-        );
+        $teacher = Teacher::firstOrCreate(['user_id' => $user->id]);
 
         $existing = TeacherVerification::where('teacher_id', $teacher->id)->first();
         $needsIdDoc = !$existing || empty($existing->id_doc_path);
