@@ -75,7 +75,10 @@ export default function TeacherCard({
 
     const u = teacher.user || {};
     const name = teacher.name || u.name || 'Verified Educator';
-    const gender = teacher.gender || (teacher.teachermore?.gender) || 'Educator';
+    const rawGender = String(teacher.gender || teacher.teachermore?.gender || '').trim();
+    const gender = ['male', 'female', 'other'].includes(rawGender.toLowerCase())
+        ? rawGender.charAt(0).toUpperCase() + rawGender.slice(1).toLowerCase()
+        : '';
     const experience = teacher.experience || teacher.teachermore?.experience;
     const expText = experience ? `${experience} Yrs Exp` : 'Experienced';
 

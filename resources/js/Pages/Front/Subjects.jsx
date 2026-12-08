@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
+import { stripHtml } from '../../utils/html';
 
 export default function Subjects({ subjects = [], totalTeachers = 0 }) {
     const list = Array.isArray(subjects) ? subjects : [];
@@ -190,7 +191,7 @@ export default function Subjects({ subjects = [], totalTeachers = 0 }) {
                                                 minHeight: '48px',
                                             }}
                                         >
-                                            {s.description}
+                                            {stripHtml(s.description)}
                                         </p>
 
                                         {/* Badges / Curricular Details */}

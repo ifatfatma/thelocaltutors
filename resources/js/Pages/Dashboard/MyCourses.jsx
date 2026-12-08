@@ -2,6 +2,7 @@ import React from 'react';
 import { Head, Link } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import Pagination from '../../Components/Pagination';
+import { stripHtmlExcerpt } from '../../utils/html';
 
 export default function MyCourses({ mycourselist }) {
     const list = mycourselist?.data || mycourselist || [];
@@ -56,7 +57,7 @@ export default function MyCourses({ mycourselist }) {
                                                 </Link>
                                             </h5>
                                             <p className="text-muted small flex-grow-1">
-                                                {course.short_description || (course.description ? course.description.substring(0, 80) + '...' : '')}
+                                                {stripHtmlExcerpt(course.short_description || course.description, 90)}
                                             </p>
                                             <div className="pt-3 border-top mt-auto">
                                                 <Link

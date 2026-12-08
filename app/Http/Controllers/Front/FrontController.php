@@ -73,7 +73,8 @@ class FrontController extends Controller
         $teacherUser = $user ?? ($teacher?->user ?? null);
         $name = $teacherUser?->name ?? ($teacher?->name ?? 'Verified Educator');
         $img = Common::profileimage(($teacher?->image ?: null) ?? ($teacherUser?->image ?? ''));
-        $gender = ($teacher?->gender ?: null) ?? ($teacherUser?->teachermore?->gender ?? 'Educator');
+        $rawGender = trim((string) (($teacher?->gender ?: null) ?? ($teacherUser?->teachermore?->gender ?? '')));
+        $gender = in_array(strtolower($rawGender), ['male', 'female', 'other'], true) ? ucfirst(strtolower($rawGender)) : '';
         $exp = ($teacher?->experience ?: null) ?? ($teacherUser?->teachermore?->experience ?? '');
         $expText = $exp ? ($exp . ' Yrs Exp') : 'Experienced';
 

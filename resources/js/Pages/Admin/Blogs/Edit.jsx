@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
 import RichTextEditor from '../../../components/RichTextEditor';
+import { stripHtml } from '../../../utils/html';
 
 export default function Edit({ blog }) {
     const [form, setForm] = useState({
         title: blog?.title || '',
-        short_description: blog?.short_description || '',
+        short_description: stripHtml(blog?.short_description || ''),
         description: blog?.description || '',
         blog_by: blog?.blog_by || '',
         date: blog?.date || '',

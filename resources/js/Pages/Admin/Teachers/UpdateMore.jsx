@@ -4,25 +4,8 @@ import AdminLayout from '../../../Layouts/AdminLayout';
 import IndiaLocationSelector from '../../../Components/IndiaLocationSelector';
 import PreferredAreasInput from '../../../Components/PreferredAreasInput';
 import MapLocationPicker from '../../../components/MapLocationPicker';
+import { stripHtml } from '../../../utils/html';
 import axios from 'axios';
-
-function stripHtmlToPlainText(raw) {
-    if (!raw) return '';
-    const str = String(raw);
-    if (!/<[a-z][\s\S]*>/i.test(str)) {
-        return str.trim();
-    }
-    if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
-        const withBreaks = str
-            .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n')
-            .replace(/<br\s*\/?>/gi, '\n');
-        const doc = new DOMParser().parseFromString(withBreaks, 'text/html');
-        return (doc.body.textContent || '')
-            .replace(/\n{3,}/g, '\n\n')
-            .trim();
-    }
-    return str.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-}
 
 export default function UpdateMore({
     teacher = {},
@@ -38,7 +21,7 @@ export default function UpdateMore({
         gender: teacher?.gender || 'Male',
         whatsapp: teacher?.whatsapp || '',
         experience: teacher?.experience || '',
-        description: stripHtmlToPlainText(teacher?.description || ''),
+        description: stripHtml(teacher?.description || '', { preserveNewlines: true }),
         address: teacher?.address || '',
         state: teacher?.state || '0',
         district: teacher?.district || '0',
