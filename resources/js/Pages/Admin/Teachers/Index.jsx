@@ -81,8 +81,8 @@ export default function Index({ teachers, sq = '' }) {
                                         <td className="small text-muted">{t.email || '--'}</td>
                                         <td className="small">{t.mobile || '--'}</td>
                                         <td>
-                                            <span className={`badge ${t.is_active === 1 ? 'bg-success' : 'bg-warning text-dark'}`}>
-                                                {t.is_active === 1 ? 'Active' : 'Inactive'}
+                                            <span className={`badge ${Number(t.is_active) === 1 ? 'bg-success' : 'bg-warning text-dark'}`}>
+                                                {Number(t.is_active) === 1 ? 'Active' : 'Inactive'}
                                             </span>
                                         </td>
                                         <td className="small text-muted">

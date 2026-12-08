@@ -60,8 +60,8 @@ export default function Index({ blog }) {
                                             {b.blog_by || 'Admin'} &bull; {b.date || new Date(b.created_at).toLocaleDateString()}
                                         </td>
                                         <td>
-                                            <span className={`badge ${b.is_active === 1 ? 'bg-success' : 'bg-secondary'}`}>
-                                                {b.is_active === 1 ? 'Published' : 'Draft'}
+                                            <span className={`badge ${Number(b.is_active) === 1 ? 'bg-success' : 'bg-secondary'}`}>
+                                                {Number(b.is_active) === 1 ? 'Published' : 'Draft'}
                                             </span>
                                         </td>
                                         <td className="text-end">

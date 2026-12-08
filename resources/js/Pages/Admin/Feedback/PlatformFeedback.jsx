@@ -121,7 +121,7 @@ export default function PlatformFeedback({ feedbacks, stats = { total: 0, pendin
                                             "{item.feedback}"
                                         </td>
                                         <td>
-                                            {item.is_active === 1 ? (
+                                            {Number(item.is_active) === 1 ? (
                                                 <span className="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
                                                     <i className="bi bi-check-circle-fill me-1"></i>Approved
                                                 </span>

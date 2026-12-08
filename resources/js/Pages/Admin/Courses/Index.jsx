@@ -66,8 +66,8 @@ export default function Index({ courses }) {
                                         <td className="small text-muted">{c.teacher?.name || '--'}</td>
                                         <td className="fw-bold text-primary">{c.price ? `₹${c.price}` : 'Free'}</td>
                                         <td>
-                                            <span className={`badge ${c.is_active === 1 ? 'bg-success' : 'bg-secondary'}`}>
-                                                {c.is_active === 1 ? 'Published' : 'Draft'}
+                                            <span className={`badge ${Number(c.is_active) === 1 ? 'bg-success' : 'bg-secondary'}`}>
+                                                {Number(c.is_active) === 1 ? 'Published' : 'Draft'}
                                             </span>
                                         </td>
                                         <td className="text-end">

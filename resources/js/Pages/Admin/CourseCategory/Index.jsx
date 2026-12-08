@@ -58,8 +58,8 @@ export default function Index({ course_category }) {
                                         <td className="fw-semibold text-dark">{cat.title}</td>
                                         <td className="small text-muted">{cat.slug}</td>
                                         <td>
-                                            <span className={`badge ${cat.is_active === 1 ? 'bg-success' : 'bg-secondary'}`}>
-                                                {cat.is_active === 1 ? 'Active' : 'Inactive'}
+                                            <span className={`badge ${Number(cat.is_active) === 1 ? 'bg-success' : 'bg-secondary'}`}>
+                                                {Number(cat.is_active) === 1 ? 'Active' : 'Inactive'}
                                             </span>
                                         </td>
                                         <td className="text-end">
