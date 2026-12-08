@@ -150,8 +150,8 @@ export default function Index({ gallery }) {
                                                 </td>
                                                 <td className="fw-semibold text-dark">{item.title || 'Untitled'}</td>
                                                 <td>
-                                                    <span className={`badge ${item.is_active === 1 ? 'bg-success' : 'bg-secondary'}`}>
-                                                        {item.is_active === 1 ? 'Active' : 'Inactive'}
+                                                    <span className={`badge ${Number(item.is_active) === 1 ? 'bg-success' : 'bg-secondary'}`}>
+                                                        {Number(item.is_active) === 1 ? 'Active' : 'Inactive'}
                                                     </span>
                                                 </td>
                                                 <td className="text-end">

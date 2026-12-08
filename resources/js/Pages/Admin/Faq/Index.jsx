@@ -144,8 +144,8 @@ export default function Index({ faq }) {
                                                     </div>
                                                 </td>
                                                 <td>
-                                                    <span className={`badge ${f.is_active === 1 ? 'bg-success' : 'bg-secondary'}`}>
-                                                        {f.is_active === 1 ? 'Active' : 'Inactive'}
+                                                    <span className={`badge ${Number(f.is_active) === 1 ? 'bg-success' : 'bg-secondary'}`}>
+                                                        {Number(f.is_active) === 1 ? 'Active' : 'Inactive'}
                                                     </span>
                                                 </td>
                                                 <td className="text-end">

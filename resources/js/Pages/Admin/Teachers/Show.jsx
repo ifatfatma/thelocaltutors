@@ -36,8 +36,8 @@ export default function Show({ teacher }) {
                         <div className="col">
                             <h4 className="fw-bold text-dark mb-1">{teacher?.name}</h4>
                             <p className="text-muted mb-2">{teacher?.email} &bull; {teacher?.mobile}</p>
-                            <span className={`badge ${teacher?.is_active === 1 ? 'bg-success' : 'bg-secondary'}`}>
-                                {teacher?.is_active === 1 ? 'Active Account' : 'Inactive'}
+                            <span className={`badge ${Number(teacher?.is_active) === 1 ? 'bg-success' : 'bg-secondary'}`}>
+                                {Number(teacher?.is_active) === 1 ? 'Active Account' : 'Inactive'}
                             </span>
                         </div>
                     </div>

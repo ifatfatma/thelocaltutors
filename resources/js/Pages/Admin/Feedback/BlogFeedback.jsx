@@ -55,8 +55,8 @@ export default function BlogFeedback({ blogfeedback }) {
                                         </td>
                                         <td className="small text-muted">{item.blogfeedback}</td>
                                         <td>
-                                            <span className={`badge ${item.is_active === 1 ? 'bg-success' : 'bg-warning text-dark'}`}>
-                                                {item.is_active === 1 ? 'Approved' : 'Pending'}
+                                            <span className={`badge ${Number(item.is_active) === 1 ? 'bg-success' : 'bg-warning text-dark'}`}>
+                                                {Number(item.is_active) === 1 ? 'Approved' : 'Pending'}
                                             </span>
                                         </td>
                                         <td className="text-end">

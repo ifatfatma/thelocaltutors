@@ -40,8 +40,8 @@ export default function Index({ singlepages }) {
                                         <code>{page.key_name || `--`}</code>
                                     </td>
                                     <td>
-                                        <span className={`badge ${page.is_active === 1 ? 'bg-success' : 'bg-secondary'}`}>
-                                            {page.is_active === 1 ? 'Active' : 'Inactive'}
+                                        <span className={`badge ${Number(page.is_active) === 1 ? 'bg-success' : 'bg-secondary'}`}>
+                                            {Number(page.is_active) === 1 ? 'Active' : 'Inactive'}
                                         </span>
                                     </td>
                                     <td className="text-end">
