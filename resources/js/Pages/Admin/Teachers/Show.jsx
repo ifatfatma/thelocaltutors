@@ -1,6 +1,7 @@
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
+import { stripHtml } from '../../../utils/html';
 
 export default function Show({ teacher }) {
     const more = teacher?.teachermore || {};
@@ -109,7 +110,7 @@ export default function Show({ teacher }) {
                                 </tr>
                                 <tr>
                                     <th className="table-light">Bio / Description</th>
-                                    <td>{more.description || '--'}</td>
+                                    <td style={{ whiteSpace: 'pre-line' }}>{stripHtml(more.description, { preserveNewlines: true }) || '--'}</td>
                                 </tr>
                             </tbody>
                         </table>

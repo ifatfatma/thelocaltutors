@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/react';
 import AdminLayout from '../../../Layouts/AdminLayout';
 import Pagination from '../../../Components/Pagination';
 import RichTextEditor from '../../../components/RichTextEditor';
+import { stripHtml } from '../../../utils/html';
 
 export default function Index({ faq }) {
     const list = faq?.data || faq || [];
@@ -140,7 +141,7 @@ export default function Index({ faq }) {
                                                 <td>
                                                     <div className="fw-semibold text-dark">{f.title}</div>
                                                     <div className="small text-muted text-truncate" style={{ maxWidth: '350px' }}>
-                                                        {f.description}
+                                                        {stripHtml(f.description)}
                                                     </div>
                                                 </td>
                                                 <td>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import FrontLayout from '../../Layouts/FrontLayout';
 import { cleanExcerpt } from '../../Utils/text';
+import { stripHtml } from '../../utils/html';
 import axios from 'axios';
 
 // Helper to format plain or structured course descriptions
@@ -314,8 +315,8 @@ export default function CourseDetails({ course_details, coursecategories = [], f
                                                         className={`accordion-collapse collapse ${i === 0 ? 'show' : ''}`}
                                                         data-bs-parent="#faqAccordion"
                                                     >
-                                                        <div className="accordion-body text-muted">
-                                                            {f.answer}
+                                                        <div className="accordion-body text-muted" style={{ whiteSpace: 'pre-line' }}>
+                                                            {stripHtml(f.answer, { preserveNewlines: true })}
                                                         </div>
                                                     </div>
                                                 </div>
