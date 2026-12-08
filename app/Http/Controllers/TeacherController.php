@@ -277,6 +277,14 @@ class TeacherController extends Controller
      */
     public function destroy(User $teacher):RedirectResponse
     {
+        if ($teacher->hasRole('Super Admin') || $teacher->id == auth()->id()) {
+            abort(403, 'You cannot delete this account.');
+        }
+
+        Teacher::where('user_id', $teacher->id)->delete();
+        if (\Illuminate\Support\Facades\Schema::hasTable('fcm_tokens')) {
+            \App\Models\FcmToken::where('user_id', $teacher->id)->update(['is_active' => false]);
+        }
         $teacher->delete();
         return redirect()->route('teacher.index')
                 ->withSuccess('Teacher is deleted successfully.');

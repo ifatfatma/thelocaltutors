@@ -311,7 +311,7 @@ Route::delete('/searchhistory/{id}/delete',[FrontController::class,'searchdestro
 Route::get('/get-states',[FrontUserController::class, 'getStates'])->name('front.get.states');
 Route::get('/get-districts',[FrontUserController::class, 'getDistricts'])->name('front.get.districts');
 Route::get('/get-cities',[FrontUserController::class, 'getCities'])->name('front.get.cities');
-Route::get('/get-user-details',[FrontUserController::class, 'getUsersDetails'])->name('front.get.users');
+Route::get('/get-user-details',[FrontUserController::class, 'getUsersDetails'])->middleware('auth')->name('front.get.users');
 
 Route::get('getDistrictAjax/{id}', [FrontController::class, 'getDistrictAjax'])->name('front.ajax.get.district');
 Route::get('getCityAjax/{id}', [FrontController::class, 'getDistrictAjax'])->name('front.ajax.get.cities');
