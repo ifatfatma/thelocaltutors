@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, usePage, router } from '@inertiajs/react';
 import FlashAlert from '../Components/FlashAlert';
+import PushNotificationManager from '../Components/PushNotificationManager';
 
 export default function AdminLayout({ children, title }) {
     const { auth, settings } = usePage().props;
@@ -61,6 +62,7 @@ export default function AdminLayout({ children, title }) {
         { label: 'Teacher Subscriptions', href: '/admin/subscriptions', icon: 'bi-credit-card-2-front' },
         { label: 'Unlock Requests (₹9)', href: '/admin/unlock-requests', icon: 'bi-unlock-fill' },
         { label: 'Teacher Verifications', href: '/admin/teacher-verifications', icon: 'bi-shield-check' },
+        { label: 'Push Notifications', href: '/admin/push-notifications', icon: 'bi-bell-fill' },
         { label: 'Teacher Reviews', href: '/admin/teacher_review', icon: 'bi-star' },
         { label: 'Courses', href: '/admin/course', icon: 'bi-book' },
         { label: 'Course Categories', href: '/admin/course_category', icon: 'bi-tags' },
@@ -201,6 +203,7 @@ export default function AdminLayout({ children, title }) {
                     {children}
                 </main>
             </div>
+            <PushNotificationManager />
         </div>
     );
 }

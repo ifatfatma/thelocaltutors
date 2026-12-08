@@ -33,6 +33,7 @@ use App\Http\Controllers\TeacherDiscoveryController;
 use App\Http\Controllers\TeacherSubscriptionController;
 use App\Http\Controllers\TeacherVerificationController;
 use App\Http\Controllers\StudentUnlockController;
+use App\Http\Controllers\PushNotificationController;
 
 // Web Installer Routes
 Route::prefix('install')->name('install.')->group(function () {
@@ -95,6 +96,11 @@ Route::post('unlock-requests/{id}/reject', [StudentUnlockController::class, 'adm
 Route::get('teacher-verifications', [TeacherVerificationController::class, 'adminIndex'])->name('admin.teacher_verifications.index');
 Route::post('teacher-verifications/{id}/approve', [TeacherVerificationController::class, 'adminApprove'])->name('admin.teacher_verifications.approve');
 Route::post('teacher-verifications/{id}/reject', [TeacherVerificationController::class, 'adminReject'])->name('admin.teacher_verifications.reject');
+
+// Firebase Cloud Messaging (Push Notifications Center)
+Route::get('push-notifications', [PushNotificationController::class, 'adminIndex'])->name('admin.push_notifications.index');
+Route::post('push-notifications/send', [PushNotificationController::class, 'adminSend'])->name('admin.push_notifications.send');
+Route::post('push-notifications/test', [PushNotificationController::class, 'adminSendTest'])->name('admin.push_notifications.test');
 Route::get('coursefeedback',[CourseController::class,'coursefeedback'])->name('coursefeedback.list');
 Route::get('coursefeedback/accept/{id}',[CourseController::class,'acceptcoursefeedback'])->name('coursefeedback.accept');
 Route::delete('feedback/{id}/delete',[CourseController::class,'destroycoursefeedback'])->name('coursefeedback.destroy');
@@ -221,6 +227,11 @@ Route::post('/auth/forgot-password/reset', [FrontAuthController::class, 'ResetPa
 // Google (Gmail) OAuth 2.0 Sign-In Routes
 Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
+
+// Firebase Cloud Messaging (Web Push Service Worker & Device Token Registration)
+Route::get('/firebase-messaging-sw.js', [PushNotificationController::class, 'serviceWorker'])->name('firebase.sw');
+Route::post('/push/token', [PushNotificationController::class, 'storeToken'])->name('push.token.store');
+Route::post('/push/token/remove', [PushNotificationController::class, 'removeToken'])->name('push.token.remove');
 
 // Lightweight uncached session verification endpoint for bfcache / back-button guard
 Route::get('/auth/session-check', function (\Illuminate\Http\Request $request) {

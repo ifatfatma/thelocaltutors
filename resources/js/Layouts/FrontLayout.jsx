@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, usePage, router } from '@inertiajs/react';
 import FlashAlert from '../Components/FlashAlert';
 import PlatformFeedbackModal from '../Components/PlatformFeedbackModal';
+import PushNotificationManager from '../Components/PushNotificationManager';
 
 export default function FrontLayout({ children, title }) {
     const { auth, settings, categories, userLocation } = usePage().props;
@@ -607,6 +608,9 @@ export default function FrontLayout({ children, title }) {
                 isOpen={showFeedbackModal}
                 onClose={() => setShowFeedbackModal(false)}
             />
+
+            {/* Firebase Web Push Notification Manager */}
+            <PushNotificationManager />
         </div>
     );
 }

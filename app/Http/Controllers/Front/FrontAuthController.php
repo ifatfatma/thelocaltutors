@@ -158,7 +158,7 @@ class FrontAuthController extends Controller
             if (in_array($user->type, $institutionTypes, true)) {
                 Institution::where('user_id', $user->id)->forceDelete();
             }
-            $user->delete();
+            $user->forceDelete();
 
             return response()->json([
                 'success' => false,
