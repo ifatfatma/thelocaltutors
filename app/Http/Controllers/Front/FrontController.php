@@ -1258,7 +1258,16 @@ class FrontController extends Controller
 
             $baseTeacherQuery = function () use ($request, $area, $pincode, $keyword, $effectiveGender) {
                 $query = User::select(
-                    'users.*',
+                    'users.id',
+                    'users.name',
+                    'users.email',
+                    'users.mobile',
+                    'users.username',
+                    'users.image',
+                    'users.type',
+                    'users.is_active',
+                    'users.created_at',
+                    'users.updated_at',
                     'teachers.id as tid',
                     'teachers.qualification',
                     'teachers.specialization',
@@ -1576,7 +1585,16 @@ class FrontController extends Controller
             $userLng = $request->user_lng ?? $request->longitude ?? Session::get('longitude');
 
             $lists = User::select(
-                'users.*',
+                'users.id',
+                'users.name',
+                'users.email',
+                'users.mobile',
+                'users.username',
+                'users.image',
+                'users.type',
+                'users.is_active',
+                'users.created_at',
+                'users.updated_at',
                 'teachers.id as tid',
                 'teachers.qualification',
                 'teachers.gender',
