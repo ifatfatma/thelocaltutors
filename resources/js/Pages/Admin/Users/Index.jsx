@@ -31,6 +31,7 @@ export default function Index({ users }) {
                                 <th>Name</th>
                                 <th>Email</th>
                                 <th>Mobile</th>
+                                <th>Status</th>
                                 <th>Type / Roles</th>
                                 <th className="text-end" style={{ width: '180px' }}>Actions</th>
                             </tr>
@@ -61,6 +62,11 @@ export default function Index({ users }) {
                                         </td>
                                         <td className="small text-muted">{u.email || '--'}</td>
                                         <td className="small">{u.mobile || '--'}</td>
+                                        <td>
+                                            <span className={`badge ${Number(u.is_active) === 1 ? 'bg-success' : 'bg-warning text-dark'}`}>
+                                                {Number(u.is_active) === 1 ? 'Active' : 'Inactive'}
+                                            </span>
+                                        </td>
                                         <td>
                                             <div className="d-flex flex-wrap gap-1">
                                                 {u.type && (

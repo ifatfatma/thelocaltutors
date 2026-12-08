@@ -109,7 +109,12 @@ class Common extends Controller
     return CourseCategory::latest('id')->where('is_active',1)->take(4)->get();
   }
   public static function teachers(){
-    return Teacher::with('user')->orderBy('id','desc')->get();
+    return Teacher::with('user')
+      ->whereHas('user', function ($q) {
+        $q->where('type', 'teacher')->whereIn('is_active', ['1', 1]);
+      })
+      ->orderBy('id','desc')
+      ->get();
   }
   public static function blogs(){
     return Blog::orderBy('id','desc')->where('is_active',1)->take(3)->get();
@@ -121,7 +126,9 @@ class Common extends Controller
     return Course::orderBy('id','desc')->get()->count();
   } 
   public static function teacherscount(){
-    return Teacher::orderBy('id','desc')->get()->count();
+    return Teacher::whereHas('user', function ($q) {
+      $q->where('type', 'teacher')->whereIn('is_active', ['1', 1]);
+    })->count();
   }
   public static function enrollcoursecount(){
     return enrollCourse::orderBy('id','desc')->where('status','completed')->orwhere('status','accepted')->get()->count();

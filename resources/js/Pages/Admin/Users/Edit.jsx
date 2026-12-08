@@ -7,6 +7,7 @@ export default function Edit({ user, roles = [], userRoles = [] }) {
     const [form, setForm] = useState({
         name: user?.name || '',
         email: user?.email || '',
+        is_active: user?.is_active !== undefined && user?.is_active !== null ? String(user.is_active) : '1',
         password: '',
         password_confirmation: '',
         roles: Array.isArray(userRoles) ? userRoles : Object.values(userRoles || {}),
@@ -68,6 +69,18 @@ export default function Edit({ user, roles = [], userRoles = [] }) {
                                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                             />
                             {errors.password && <div className="invalid-feedback">{errors.password}</div>}
+                        </div>
+
+                        <div className="col-md-6">
+                            <label className="form-label fw-semibold">Account Status</label>
+                            <select
+                                className="form-select"
+                                value={form.is_active}
+                                onChange={(e) => setForm({ ...form, is_active: e.target.value })}
+                            >
+                                <option value="1">Active</option>
+                                <option value="0">Inactive</option>
+                            </select>
                         </div>
 
                         <div className="col-md-6">

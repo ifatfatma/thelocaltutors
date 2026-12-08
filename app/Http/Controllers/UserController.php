@@ -111,15 +111,21 @@ class UserController extends Controller
 
         $input = $request->all();
  
-        if(!empty($request->password)){
+        if (!empty($request->password)) {
             $input['password'] = Hash::make($request->password);
-        }else{
+        } else {
             $input = $request->except('password');
         }
-        
+
+        if ($request->has('is_active')) {
+            $input['is_active'] = (int) $request->input('is_active') === 1 ? 1 : 0;
+        }
+
         $user->update($input);
 
-        $user->syncRoles($request->roles);
+        if ($request->has('roles')) {
+            $user->syncRoles($request->roles);
+        }
 
         return redirect()->back()
                 ->withSuccess('User is updated successfully.');
@@ -130,13 +136,23 @@ class UserController extends Controller
      */
     public function destroy(User $user): RedirectResponse
     {
-        // About if user is Super Admin or User ID belongs to Auth User
+        // Abort if user is Super Admin or User ID belongs to Auth User
         if ($user->hasRole('Super Admin') || $user->id == auth()->user()->id)
         {
             abort(403, 'USER DOES NOT HAVE THE RIGHT PERMISSIONS');
         }
 
         $user->syncRoles([]);
+
+        // Cascade soft-delete linked Teacher / Institution profiles and deactivate push tokens
+        \App\Models\Teacher::where('user_id', $user->id)->delete();
+        if (\Illuminate\Support\Facades\Schema::hasTable('institutions')) {
+            \App\Models\Institution::where('user_id', $user->id)->delete();
+        }
+        if (\Illuminate\Support\Facades\Schema::hasTable('fcm_tokens')) {
+            \App\Models\FcmToken::where('user_id', $user->id)->update(['is_active' => false]);
+        }
+
         $user->delete();
         return redirect()->route('users.index')
                 ->withSuccess('User is deleted successfully.');
